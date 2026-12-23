@@ -75,8 +75,12 @@ if ($Service -eq "info") {
     return
 }
 $port = if ($Service -eq "api") { 8002 } else { 3002 }
-if ($Service -ne "build" -and @(Get-NetTCPConnection -State Listen -LocalPort $port -ErrorAction SilentlyContinue).Count -gt 0) {
-    throw "Port $port is already in use. Check its owner; do not stop unrelated services."
+if ($Service -ne "build") {
+    $conflictingListeners = Get-NetTCPConnection -State Listen -LocalPort $port -ErrorAction SilentlyContinue |
+        Where-Object { $_.LocalAddress -in @("127.0.0.1", "0.0.0.0", "::", "::ffff:127.0.0.1") }
+    if ($conflictingListeners) {
+        throw "Localhost port $port is already in use. Check its owner; do not stop unrelated services."
+    }
 }
 $names = @("DJANGO_DEBUG", "DJANGO_SECRET_KEY", "DJANGO_ALLOWED_HOSTS", "DJANGO_CORS_ALLOWED_ORIGINS", "BID3_PUBLIC_WEB", "BID3_DEMO_REQUIRE_INVITE",
     "NEXT_PUBLIC_API_MODE", "BID_API_BASE_URL", "BID3_DIST_DIR", "BID3_PUBLIC_DEMO", "BID3_DEMO_PASSWORD", "BID3_DEMO_SIGNING_KEY", "BID3_DEMO_ORIGIN")

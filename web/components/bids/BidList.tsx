@@ -7,13 +7,6 @@ type BidListProps = {
   filters: BidSearchParams;
 };
 
-const emptySummary = {
-  total: 0,
-  goods: 0,
-  services: 0,
-  construction: 0,
-};
-
 function formatLastUpdatedAt(value: string | null | undefined) {
   if (!value) {
     return "아직 수집된 기록이 없습니다.";
@@ -65,13 +58,12 @@ export default async function BidList({ filters }: BidListProps) { // 입찰 목
 
   return (
     <div className="mt-5 space-y-4">
-      <div className="app-panel relative z-20 overflow-visible rounded-lg border">
-        <BidSummary summary={data?.summary ?? emptySummary} />
-        <BidFilters
-          filters={filters}
-          lastUpdatedAt={formatLastUpdatedAt(data?.last_updated_at)}
-        />
-      </div>
+      <BidSummary summary={data?.summary} />
+      <BidFilters
+        key={JSON.stringify([filters.q, filters.keywords, filters.regions, filters.business_type, filters.contract_method, filters.deadline_days])}
+        filters={filters}
+        lastUpdatedAt={formatLastUpdatedAt(data?.last_updated_at)}
+      />
       <BidTable data={data} error={error} filters={filters} />
     </div>
   );

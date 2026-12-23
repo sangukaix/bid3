@@ -3,6 +3,7 @@
 import { FormEvent, useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
 
+import LoginLink from "@/components/auth/LoginLink";
 import BusinessTypeDropdown from "@/components/ui/BusinessTypeDropdown";
 import RegionDropdown from "@/components/ui/RegionDropdown";
 import { parseRegions } from "@/components/ui/RegionSelector";
@@ -21,6 +22,8 @@ export default function BidFilters({ filters, lastUpdatedAt }: BidFiltersProps) 
   const router = useRouter();
   const [query, setQuery] = useState(filters.q ?? "");
   const [businessType, setBusinessType] = useState(filters.business_type ?? "");
+  const [deadlineDays, setDeadlineDays] = useState(filters.deadline_days ?? "");
+  const [contractMethod, setContractMethod] = useState(filters.contract_method ?? "");
   const [keywords, setKeywords] = useState(() => parseKeywordText(filters.keywords));
   const [regions, setRegions] = useState(() => parseRegions(filters.regions ?? ""));
   const [savedKeywords, setSavedKeywords] = useState<string[]>([]); // 회사 정보에 저장된 원래 키워드
@@ -33,15 +36,17 @@ export default function BidFilters({ filters, lastUpdatedAt }: BidFiltersProps) 
   useEffect(() => {
     const token = localStorage.getItem("auth_token");
     if (!token) return;
+    const controller = new AbortController();
 
     async function loadCompanyConditions() {
       const response = await fetch(`${API_BASE_URL}/api/company-profile/`, {
         headers: { Authorization: `Token ${token}` },
+        signal: controller.signal,
       });
       if (!response.ok) return;
 
       const data = (await response.json()) as { profile: CompanyProfileData | null };
-      if (!data.profile) return;
+      if (!data.profile || controller.signal.aborted) return;
 
       const companyKeywords = getCompanyKeywords(data.profile);
       const companyRegions = parseRegions(data.profile.preferred_region);
@@ -50,30 +55,16 @@ export default function BidFilters({ filters, lastUpdatedAt }: BidFiltersProps) 
         goods: "물품",
         construction: "공사",
       }[data.profile.preferred_bid_type] ?? "";
-      const params = new URLSearchParams();
-
       setSavedKeywords(companyKeywords);
       setSavedRegions(companyRegions);
       setSavedBusinessType(companyBusinessType);
-
-      if (
-        filters.keywords !== undefined ||
-        filters.regions !== undefined ||
-        filters.business_type !== undefined
-      ) return;
-
-      setKeywords(companyKeywords);
-      setRegions(companyRegions);
-      setBusinessType(companyBusinessType);
-      params.set("keywords", companyKeywords.join(","));
-      params.set("regions", companyRegions.join(","));
-      if (companyBusinessType) params.set("business_type", companyBusinessType);
-      router.replace(`/dashBoard/bidList?${params}`); // 회사 조건으로 첫 검색 실행
-
     }
 
-    loadCompanyConditions(); // 최초 진입 시 회사 정보의 검색 조건 불러오기
-  }, [filters.business_type, filters.keywords, filters.regions, router]);
+    void loadCompanyConditions().catch(() => {
+      // 회사 조건을 가져오지 못해도 공고 검색은 가능합니다.
+    });
+    return () => controller.abort();
+  }, []);
 
   useEffect(() => {
     let previousStatus = getBidSyncState().status;
@@ -131,26 +122,35 @@ export default function BidFilters({ filters, lastUpdatedAt }: BidFiltersProps) 
     if (businessType) params.set("business_type", businessType);
     if (filters.deadline_sort) params.set("deadline_sort", filters.deadline_sort);
     if (filters.notice_sort) params.set("notice_sort", filters.notice_sort);
-    if (filters.contract_method) params.set("contract_method", filters.contract_method);
+    if (contractMethod) params.set("contract_method", contractMethod);
+    if (deadlineDays) params.set("deadline_days", deadlineDays);
+    if (filters.deadline_status) params.set("deadline_status", filters.deadline_status);
+    if (filters.region) params.set("region", filters.region);
 
     router.push(`/dashBoard/bidList${params.size ? `?${params}` : ""}`);
   }
 
   function resetFilters() {
     setQuery("");
-    setBusinessType(savedBusinessType);
-    setKeywords(savedKeywords);
-    setRegions(savedRegions);
+    setBusinessType("");
+    setDeadlineDays("");
+    setContractMethod("");
+    setKeywords([]);
+    setRegions([]);
     setKeywordInput("");
     setSyncAuthError("");
 
+    router.push("/dashBoard/bidList");
+  }
+
+  function applyCompanyConditions() {
     const params = new URLSearchParams({
       keywords: savedKeywords.join(","),
       regions: savedRegions.join(","),
     });
     if (savedBusinessType) params.set("business_type", savedBusinessType);
 
-    router.push(`/dashBoard/bidList?${params}`); // 회사에 저장된 최초 조건으로 다시 조회
+    router.push(`/dashBoard/bidList?${params}`);
   }
 
   function refreshBidNotices() {
@@ -168,10 +168,11 @@ export default function BidFilters({ filters, lastUpdatedAt }: BidFiltersProps) 
   const syncError = syncAuthError || syncState.message;
 
   return (
-    <form className="p-5 lg:p-6" onSubmit={handleSubmit}>
+    <form className="app-panel relative z-20 rounded-xl border p-4 sm:p-5" onSubmit={handleSubmit}>
       <div className="flex flex-wrap items-center justify-between gap-2">
+        <h2 className="text-sm font-bold text-slate-950">공고 검색</h2>
         <div className="flex items-center gap-1.5">
-          <p className="text-xs text-slate-500">마지막 업데이트: {lastUpdatedAt}</p>
+          <p className="text-xs text-slate-500">나라장터 · {lastUpdatedAt}</p>
           <button
             aria-label="나라장터 공고 새로고침"
             className="inline-flex h-7 w-7 cursor-pointer items-center justify-center rounded-md text-base text-slate-500 transition-colors hover:bg-slate-100 hover:text-blue-600 disabled:text-slate-300"
@@ -183,15 +184,53 @@ export default function BidFilters({ filters, lastUpdatedAt }: BidFiltersProps) 
             <span className={isSyncing ? "animate-spin" : ""}>↻</span>
           </button>
         </div>
-        <button className="cursor-pointer whitespace-nowrap text-xs font-semibold text-slate-500 transition-colors hover:text-slate-950" onClick={resetFilters} type="button">
-          전체 초기화
-        </button>
       </div>
 
-      {syncError && <p className="mt-2 text-xs text-red-600">{syncError}</p>}
+      {syncError && <p className="mt-2 text-xs text-red-600" role="status">{syncError}{syncAuthError && <> <LoginLink className="font-semibold underline" /></>}</p>}
 
-      <div className="mt-4 w-full space-y-4 lg:w-[70%]">
-        <div className="grid gap-3 lg:grid-cols-2"> {/* 첫 줄: 회사에 저장된 검색 조건 */}
+      <div className="mt-4 space-y-4">
+        <div className="grid gap-3 sm:grid-cols-[minmax(0,1fr)_8rem_auto]">
+          <input
+            aria-label="공고명, 공고번호 또는 기관명 검색"
+            className="h-10 w-full min-w-0 rounded-md border border-slate-300 bg-slate-50 px-3 text-sm outline-none focus:border-blue-500"
+            onChange={(event) => setQuery(event.target.value)}
+            placeholder="공고명, 공고번호, 기관명"
+            type="search"
+            value={query}
+          />
+          <BusinessTypeDropdown onChange={setBusinessType} value={businessType} />
+          <button className="h-10 rounded-md bg-primary px-5 text-sm font-semibold text-white hover:bg-blue-700" type="submit">검색</button>
+        </div>
+        <div className="flex flex-wrap items-center gap-x-4 gap-y-3 border-t border-line pt-3">
+          <label className="flex items-center gap-2 text-xs font-semibold text-slate-600">
+            마감일
+            <select className="rounded-md border border-line bg-white px-2 py-1.5 text-slate-800" value={deadlineDays} onChange={(event) => setDeadlineDays(event.target.value)}>
+              <option value="">전체</option>
+              <option value="0">오늘</option>
+              <option value="3">3일 이내</option>
+              <option value="7">7일 이내</option>
+              <option value="30">30일 이내</option>
+            </select>
+          </label>
+          <label className="flex items-center gap-2 text-xs font-semibold text-slate-600">
+            계약방법
+            <select className="rounded-md border border-line bg-white px-2 py-1.5 text-slate-800" value={contractMethod} onChange={(event) => setContractMethod(event.target.value)}>
+              <option value="">전체</option>
+              <option value="일반경쟁">일반경쟁</option>
+              <option value="제한경쟁">제한경쟁</option>
+              <option value="수의계약">수의계약</option>
+            </select>
+          </label>
+          <div className="flex flex-wrap gap-4 sm:ml-auto">
+          <button className="text-xs font-semibold text-blue-800 hover:underline disabled:text-slate-400 disabled:no-underline" disabled={!savedKeywords.length && !savedRegions.length && !savedBusinessType} onClick={applyCompanyConditions} type="button">
+            회사 조건 적용
+          </button>
+          <button className="text-xs font-semibold text-slate-600 hover:underline" onClick={resetFilters} type="button">검색 조건 초기화</button>
+          </div>
+        </div>
+        <details open={Boolean(filters.keywords || filters.regions)}>
+          <summary className="w-fit cursor-pointer rounded-sm text-sm font-semibold text-slate-700 focus-visible:outline-2 focus-visible:outline-primary">키워드·지역 추가 조건</summary>
+          <div className="mt-3 grid gap-3 lg:grid-cols-2">
           <div className="min-w-0">
             <button className="mb-2 cursor-pointer text-xs font-semibold text-slate-500 transition-colors hover:text-slate-950 disabled:text-slate-300" disabled={savedKeywords.length === 0} onClick={loadSavedKeywords} type="button">
               저장된 키워드 불러오기
@@ -225,12 +264,12 @@ export default function BidFilters({ filters, lastUpdatedAt }: BidFiltersProps) 
             </button>
             <div className="flex min-h-10 min-w-0 flex-wrap items-center gap-1.5 rounded-md border border-slate-300 px-2 py-1 focus-within:border-blue-500">
               {regions.length === 0 && (
-                <span className="inline-flex h-7 shrink-0 items-center rounded-md bg-emerald-50 px-2 text-xs font-semibold text-emerald-700">
+                <span className="inline-flex h-7 shrink-0 items-center rounded-md bg-slate-100 px-2 text-xs font-semibold text-slate-700">
                   전체 지역
                 </span>
               )}
               {regions.map((region) => (
-                <span className="inline-flex h-7 shrink-0 items-center gap-1 rounded-md bg-emerald-50 px-2 text-xs font-semibold text-emerald-700" key={region}>
+                  <span className="inline-flex h-7 shrink-0 items-center gap-1 rounded-md bg-slate-100 px-2 text-xs font-semibold text-slate-700" key={region}>
                   {region}
                   <button aria-label={`${region} 지역 삭제`} className="cursor-pointer" onClick={() => setRegions(regions.filter((item) => item !== region))} type="button">×</button>
                 </span>
@@ -240,28 +279,8 @@ export default function BidFilters({ filters, lastUpdatedAt }: BidFiltersProps) 
               </div>
             </div>
           </div>
-        </div>
-
-        <div className="grid items-end gap-3 lg:grid-cols-[minmax(0,1fr)_140px_72px]"> {/* 둘째 줄: 직접 검색 조건 */}
-          <div className="min-w-0">
-            <h2 className="mb-2 text-sm font-bold text-slate-950">나라장터 공고검색</h2>
-            <input
-              aria-label="공고명, 공고번호 또는 기관명 검색"
-              className="h-10 w-full min-w-0 rounded-md border border-slate-300 px-3 text-sm outline-none focus:border-blue-500"
-              onChange={(event) => setQuery(event.target.value)}
-              placeholder="공고명, 공고번호, 기관명"
-              type="search"
-              value={query}
-            />
           </div>
-
-          <div className="min-w-0">
-            <span className="mb-2 block text-sm font-bold text-slate-950">구분</span>
-            <BusinessTypeDropdown onChange={setBusinessType} value={businessType} />
-          </div>
-
-          <button className="h-10 cursor-pointer rounded-md bg-slate-950 text-sm font-semibold text-white transition-colors hover:bg-blue-700" type="submit">검색</button>
-        </div>
+        </details>
       </div>
 
     </form>

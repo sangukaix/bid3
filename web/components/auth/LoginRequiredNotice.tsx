@@ -1,12 +1,13 @@
-import Link from "next/link";
+import LoginLink from "@/components/auth/LoginLink";
 
-export default function LoginRequiredNotice() {
+export default function LoginRequiredNotice({
+  message = "이 작업을 계속하려면 로그인해 주세요.",
+  embedded = false,
+}: { message?: string; embedded?: boolean }) {
   return (
-    <div className="mt-6 py-10 text-center">
-      <p className="text-sm text-red-600">로그인 후 확인이 가능합니다.</p>
-      <Link className="mt-4 inline-flex rounded-md bg-slate-950 px-4 py-2 text-sm font-semibold text-white" href="/login">
-        로그인
-      </Link>
+    <div className={`${embedded ? "" : "app-panel mt-5 rounded-xl border"} px-5 py-10 text-center`}>
+      <p className="text-sm text-slate-600">{message}</p>
+      <LoginLink className="mt-4 inline-flex rounded-md bg-primary px-4 py-2 text-sm font-semibold text-white hover:bg-blue-700" />
     </div>
   );
 }

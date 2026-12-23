@@ -1,6 +1,8 @@
-# BID3 — AI비드
+# BID3 — AI입찰비서
 
 나라장터 공고 검색·추천, 회사 자료 관리, 문서 기반 AI 채팅·분석, 입찰 제안서 작성을 제공하는 프로젝트입니다.
+
+Codex 또는 새 환경에서 같은 화면·기능·자산을 재현할 때는 [BID3 재현 요구사항](REQUIREMENTS.md)을 기준으로 작업하세요.
 
 - 웹: Next.js 16 / React 19 / TypeScript
 - 서버: Django 5.2 / Django REST Framework / SQLite

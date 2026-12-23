@@ -15,8 +15,8 @@ const geistMono = Geist_Mono({
 
 export const metadata: Metadata = {
   title: {
-    default: "AI비드",
-    template: "%s | AI비드",
+    default: "AI입찰비서",
+    template: "%s | AI입찰비서",
   },
   description: "나라장터 공고 검색부터 AI 제안서 작성까지 지원하는 입찰 업무 서비스",
 };

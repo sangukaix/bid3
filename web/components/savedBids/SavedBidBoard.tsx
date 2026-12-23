@@ -95,8 +95,6 @@ export default function SavedBidBoard({
     router.push(`/dashBoard/matchBid/${encodeURIComponent(bidNtceNo)}`);
   }
 
-  if (needsLogin) return <LoginRequiredNotice />;
-
   const boardTitle =
     workflow === "analysis" ? "성공률 분석할 공고 선택" : "내가 저장한 공고";
 
@@ -104,19 +102,20 @@ export default function SavedBidBoard({
     <section className="app-panel mt-5 overflow-hidden rounded-lg border">
       <div className="flex items-center justify-between border-b border-slate-200 bg-slate-50/60 px-5 py-3.5">
         <h2 className="text-sm font-semibold text-slate-800">{boardTitle}</h2>
-        <span className="text-xs tabular-nums text-slate-500">총 {bids.length}건</span>
+        {!needsLogin && !isLoading && <span className="text-xs tabular-nums text-slate-500">총 {bids.length}건</span>}
       </div>
 
-      {isLoading && <p className="px-5 py-14 text-center text-sm text-slate-500">저장한 공고를 불러오는 중입니다.</p>}
+      {needsLogin && <LoginRequiredNotice embedded message="저장한 공고를 확인하고 작업을 이어가려면 로그인해 주세요." />}
+      {isLoading && !needsLogin && <p className="px-5 py-14 text-center text-sm text-slate-500">저장한 공고를 불러오는 중입니다.</p>}
       {!isLoading && error && <p className="px-5 py-14 text-center text-sm text-red-600">{error}</p>}
-      {!isLoading && !error && bids.length === 0 && (
+      {!isLoading && !needsLogin && !error && bids.length === 0 && (
         <div className="px-5 py-14 text-center">
           <p className="text-sm text-slate-500">아직 저장한 공고가 없습니다.</p>
           <Link className="mt-4 inline-flex rounded-md bg-blue-600 px-4 py-2 text-sm font-semibold text-white hover:bg-blue-700" href="/dashBoard/bidList">입찰공고 찾기</Link>
         </div>
       )}
 
-      {bids.length > 0 && (
+      {!needsLogin && bids.length > 0 && (
         <div className="overflow-x-auto">
           <table className="w-full min-w-[900px] table-fixed border-collapse text-left text-sm">
             <thead className="bg-slate-50 text-slate-600">

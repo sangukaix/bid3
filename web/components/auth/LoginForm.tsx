@@ -44,7 +44,11 @@ export default function LoginForm() {
       const data = (await response.json()) as LoginResponse;
       localStorage.setItem("auth_token", data.token);
       localStorage.setItem("auth_user", JSON.stringify(data.user));
-      router.push("/dashBoard");
+      const next = new URLSearchParams(window.location.search).get("next") ?? "";
+      const destination = new URL(next.startsWith("/dashBoard/") ? next : "/dashBoard", window.location.origin);
+      router.replace(destination.origin === window.location.origin && destination.pathname.startsWith("/dashBoard/")
+        ? `${destination.pathname}${destination.search}`
+        : "/dashBoard");
     } catch {
       setError("로그인 서버에 연결할 수 없습니다.");
     } finally {

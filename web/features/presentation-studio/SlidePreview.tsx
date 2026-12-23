@@ -24,11 +24,11 @@ export default function SlidePreview({ project, revision, page }: { project: str
     }
     void load(); return () => { controller.abort(); if (objectURL) URL.revokeObjectURL(objectURL); };
   }, [project, revision, page, identity, retry]);
-  return <div className="flex min-h-48 items-center justify-center overflow-hidden rounded-xl border border-violet-100 bg-white shadow-sm">
+  return <div className="flex min-h-48 items-center justify-center overflow-hidden rounded-xl border border-blue-100 bg-white shadow-sm">
     {url ? (
       // Authenticated blob previews cannot use the Next image proxy.
       // eslint-disable-next-line @next/next/no-img-element
       <img className="h-auto w-full" src={url} alt={`${page}페이지 미리보기`} />
-    ) : <div className="p-10 text-center text-sm text-slate-500" role="status">{error || "PPTX의 실제 페이지를 불러오는 중…"}{error && <button className="mx-auto mt-3 block text-violet-700 underline" onClick={() => { setPreview({ identity, url: "", error: "" }); setRetry(v => v + 1); }}>미리보기 다시 시도</button>}</div>}
+    ) : <div className="p-10 text-center text-sm text-slate-500" role="status">{error || "PPTX의 실제 페이지를 불러오는 중…"}{error && <button className="mx-auto mt-3 block text-blue-700 underline" onClick={() => { setPreview({ identity, url: "", error: "" }); setRetry(v => v + 1); }}>미리보기 다시 시도</button>}</div>}
   </div>;
 }

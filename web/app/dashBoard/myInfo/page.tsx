@@ -1,8 +1,8 @@
 "use client";
 
-import Link from "next/link";
 import { useSyncExternalStore } from "react";
 
+import LoginRequiredNotice from "@/components/auth/LoginRequiredNotice";
 import PageHeader from "@/components/layout/PageHeader";
 
 const plans = [
@@ -27,21 +27,12 @@ export default function MyInfoPage() { // /dashBoard/myInfo 주소에서 보이�
     () => false,
   ); // localStorage 로그인 상태를 React 방식으로 읽음
 
-  if (!isLoggedIn) {
-    return (
-      <section className="border-y border-slate-200 py-10 text-center">
-        <p className="text-sm text-red-600">로그인 후 확인이 가능합니다.</p>
-        <Link className="mt-4 inline-flex rounded-md bg-slate-950 px-4 py-2 text-sm font-semibold text-white hover:bg-slate-800" href="/login">
-          로그인
-        </Link>
-      </section>
-    );
-  }
-
   return (
     <section className="min-w-0">
       <PageHeader description="현재 요금제와 월별 제공량, 결제 내역을 확인합니다." title="결제 정보" />
+      {!isLoggedIn && <LoginRequiredNotice message="현재 이용 중인 요금제와 결제 정보를 보려면 로그인해 주세요." />}
 
+      {isLoggedIn && <>
       <section className="app-panel mt-6 overflow-hidden rounded-lg border">
         <div className="grid gap-6 p-6 lg:grid-cols-[minmax(0,1fr)_auto] lg:items-center">
           <div>
@@ -88,6 +79,7 @@ export default function MyInfoPage() { // /dashBoard/myInfo 주소에서 보이�
         </div>
       </section>
 
+      </>}
       <section className="app-panel mt-6 overflow-hidden rounded-lg border">
         <div className="border-b border-slate-200 px-5 py-4">
           <h2 className="text-base font-bold text-slate-950">요금제 비교</h2>
@@ -106,7 +98,7 @@ export default function MyInfoPage() { // /dashBoard/myInfo 주소에서 보이�
             </thead>
             <tbody className="divide-y divide-slate-200">
               {plans.map((plan) => (
-                <tr className={plan.name === "Free" ? "bg-blue-50/50" : "bg-white"} key={plan.name}>
+                <tr className={plan.name === "Free" && isLoggedIn ? "bg-blue-50/50" : "bg-white"} key={plan.name}>
                   <td className="px-5 py-4 font-semibold text-slate-950">{plan.name}</td>
                   <td className="px-5 py-4 text-slate-700">{plan.price}</td>
                   <td className="px-5 py-4 text-slate-700">{plan.analysis}</td>
@@ -116,7 +108,7 @@ export default function MyInfoPage() { // /dashBoard/myInfo 주소에서 보이�
                     <span className={`inline-flex rounded-md px-2.5 py-1 text-xs font-semibold ${
                       plan.name === "Free" ? "bg-blue-100 text-blue-700" : "bg-slate-100 text-slate-500"
                     }`}>
-                      {plan.name === "Free" ? "현재 플랜" : "준비 중"}
+                      {plan.name === "Free" ? (isLoggedIn ? "현재 플랜" : "이용 가능") : "준비 중"}
                     </span>
                   </td>
                 </tr>
@@ -126,14 +118,14 @@ export default function MyInfoPage() { // /dashBoard/myInfo 주소에서 보이�
         </div>
       </section>
 
-      <section className="app-panel mt-6 overflow-hidden rounded-lg border">
+      {isLoggedIn && <section className="app-panel mt-6 overflow-hidden rounded-lg border">
         <div className="border-b border-slate-200 px-5 py-4">
           <h2 className="text-base font-bold text-slate-950">결제 내역</h2>
         </div>
         <div className="px-5 py-10 text-center">
           <p className="text-sm text-slate-500">아직 결제 내역이 없습니다.</p>
         </div>
-      </section>
+      </section>}
     </section>
   );
 }

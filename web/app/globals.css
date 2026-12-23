@@ -1,8 +1,9 @@
-﻿@import "tailwindcss"; /* Tailwind CSS 기능을 이 파일에서 사용할 수 있게 불러옵니다. */
+@import "tailwindcss"; /* Tailwind CSS 기능을 이 파일에서 사용할 수 있게 불러옵니다. */
 
 :root { /* 사이트 전체에서 공통으로 사용할 CSS 변수들을 정의하는 영역입니다. */
   --background: #f5f7fa; /* 흰색 작업 영역이 자연스럽게 구분되는 대시보드 배경색입니다. */
   --foreground: #172033; /* 부드럽지만 선명한 기본 글자색입니다. */
+  --muted: #64748b; /* 설명과 보조 정보의 기본 글자색입니다. */
   --surface: #ffffff; /* 카드처럼 중요한 내용을 올리는 밝은 면입니다. */
   --surface-soft: #f8fafc; /* 표 머리글과 보조 영역에 사용하는 색입니다. */
   --line: #e1e7ef; /* 영역을 구분하는 공통 경계선 색입니다. */
@@ -13,6 +14,11 @@
 @theme inline { /* Tailwind v4에서 CSS 변수를 Tailwind 색상/폰트 이름으로 연결하는 설정입니다. */
   --color-background: var(--background); /* Tailwind에서 bg-background처럼 쓸 수 있는 색상입니다. */
   --color-foreground: var(--foreground); /* Tailwind에서 text-foreground처럼 쓸 수 있는 색상입니다. */
+  --color-muted: var(--muted);
+  --color-surface: var(--surface);
+  --color-surface-soft: var(--surface-soft);
+  --color-line: var(--line);
+  --color-primary: var(--primary);
   --font-sans: var(--font-geist-sans); /* layout.tsx에서 불러온 기본 sans 폰트를 Tailwind에 연결합니다. */
   --font-mono: var(--font-geist-mono); /* layout.tsx에서 불러온 monospace 폰트를 Tailwind에 연결합니다. */
 }
@@ -100,7 +106,13 @@ body { /* 모든 페이지의 body 태그에 적용되는 기본 스타일입니
   letter-spacing: 0;
 }
 
-/* 모든 대시보드 페이지가 같은 제목 높이와 본문 시작 위치를 사용합니다. */
+/* 작업 공간 본문과 카드에 은은한 대비를 줍니다. */
+.dashboard-shell {
+  --background: #f4f6f9;
+  --line: #dce4ee;
+  --panel-shadow: 0 2px 5px rgb(15 23 42 / 4%);
+}
+
 .dashboard-topbar {
   position: sticky;
   top: 0;
@@ -109,12 +121,11 @@ body { /* 모든 페이지의 body 태그에 적용되는 기본 스타일입니
 
 .page-header {
   display: flex;
-  min-height: 68px;
+  min-height: 56px;
   align-items: flex-start;
   justify-content: space-between;
   gap: 24px;
-  border-bottom: 1px solid var(--line);
-  padding: 2px 0 20px;
+  padding: 2px 0 12px;
 }
 
 .page-title {

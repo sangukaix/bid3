@@ -3,6 +3,7 @@
 import Link from "next/link";
 import { useEffect, useState } from "react";
 
+import LoginRequiredNotice from "@/components/auth/LoginRequiredNotice";
 import BidDetailModal from "@/components/bids/BidDetailModal";
 import { API_BASE_URL } from "@/lib/api";
 import type { BidNotice } from "@/types/bid";
@@ -92,12 +93,13 @@ export default function BidAnalysisReport({
   const [isLoading, setIsLoading] = useState(true);
   const [isAnalyzing, setIsAnalyzing] = useState(false);
   const [error, setError] = useState("");
+  const [needsLogin, setNeedsLogin] = useState(false);
 
   useEffect(() => {
     async function loadData() {
       const token = localStorage.getItem("auth_token");
       if (!token) {
-        setError("로그인 후 확인이 가능합니다.");
+        setNeedsLogin(true);
         setIsLoading(false);
         return;
       }
@@ -109,6 +111,10 @@ export default function BidAnalysisReport({
             headers: { Authorization: `Token ${token}` },
           }),
         ]);
+        if (analysisResponse.status === 401 || analysisResponse.status === 403) {
+          setNeedsLogin(true);
+          return;
+        }
         if (!bidResponse.ok || !analysisResponse.ok) throw new Error();
 
         const bidData = (await bidResponse.json()) as { item: BidNotice };
@@ -168,6 +174,7 @@ export default function BidAnalysisReport({
     URL.revokeObjectURL(url);
   }
 
+  if (needsLogin) return <LoginRequiredNotice message="공고 분석을 실행하거나 내 분석 결과를 보려면 로그인해 주세요." />;
   if (isLoading) return <p className="mt-6 py-12 text-center text-sm text-slate-500">분석 정보를 불러오는 중입니다.</p>;
   if (!bid) return <p className="mt-6 rounded-md bg-red-50 p-5 text-sm text-red-600">{error || "공고를 찾지 못했습니다."}</p>;
 

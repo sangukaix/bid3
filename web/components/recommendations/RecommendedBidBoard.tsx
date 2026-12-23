@@ -94,17 +94,8 @@ export default function RecommendedBidBoard() {
     loadRecommendations();
   }, []);
 
-  if (needsLogin) {
-    return <LoginRequiredNotice />;
-  }
-  if (error) {
-    return <p className="mt-6 rounded-md bg-red-50 px-5 py-12 text-center text-sm text-red-600">{error}</p>;
-  }
-  if (!data) {
-    return <p className="mt-6 py-12 text-center text-sm text-slate-500">추천 공고를 불러오는 중입니다.</p>;
-  }
-
-  const filteredItems = data.items.filter(
+  const items = data?.items ?? [];
+  const filteredItems = items.filter(
     (bid) => !businessType || bid.bsnsDivNm === businessType,
   ); // 전체·물품·용역·공사 중 선택한 공고만 표시
   const sortedItems = [...filteredItems].sort((first, second) => {
@@ -120,12 +111,16 @@ export default function RecommendedBidBoard() {
     <section className="app-panel mt-5 overflow-hidden rounded-lg border">
       <div className="flex items-center justify-between border-b border-slate-200 bg-slate-50/60 px-5 py-3.5">
         <h2 className="text-sm font-semibold text-slate-800">AI 추천 공고</h2>
-        <span className="text-xs tabular-nums text-slate-500">총 {sortedItems.length}건</span>
+        {data && <span className="text-xs tabular-nums text-slate-500">총 {sortedItems.length}건</span>}
       </div>
 
-      {sortedItems.length === 0 ? (
+      {needsLogin ? <LoginRequiredNotice embedded message="회사 조건에 맞춘 추천 공고를 보려면 로그인해 주세요." /> : error ? (
+        <p role="alert" className="px-5 py-12 text-center text-sm text-red-700">{error}</p>
+      ) : !data ? (
+        <p className="px-5 py-12 text-center text-sm text-slate-500">추천 공고를 불러오는 중입니다.</p>
+      ) : sortedItems.length === 0 ? (
         <div className="px-5 py-14 text-center text-sm text-slate-500">
-          {data.items.length === 0
+          {items.length === 0
             ? "아직 조건에 맞는 새 공고가 없습니다. 회사 정보의 희망 조건을 확인해 주세요."
             : "선택한 구분에 해당하는 추천 공고가 없습니다."}
         </div>

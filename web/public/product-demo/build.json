@@ -1,22 +1,113 @@
 {
-  "version": "20261015-1",
-  "duration": 90,
+  "version": "20261021-compact-1",
+  "duration": 31.0,
   "resolution": [
     1920,
     1080
   ],
-  "fps": 24,
-  "storyboard_sha256": "100155035217d9c4ef8562e87693569a9e294ce6e946b890cbc2d701c1b0900d",
+  "fps": 25,
+  "storyboard_sha256": "257f8e23a4f9041e55c4af7d29939811579aa9ba882af4cd3cbc72e0f0609cd9",
   "narration": true,
-  "sha256": "459d43d0d5b524f9aac66b81d1dc009bb7da923186de98382de6eff4c3a0945f",
+  "sha256": "4feec45850f63fe8819d4c1fefbb3599d061a02ebbe09adbe75ad600c3d069eb",
   "sources": {
-    "chat.jpg": "c99a3dba4be73055d93d7280511c6e45cc097672ecbdc9cb147116edbd94231d",
-    "history.jpg": "883c54feffd5f2d85be727d4950734084742815fde8d61ee745a39c70cb65f98",
-    "plan.jpg": "58c880232c5589617f50f1ff23467e5b658db99668facde4dc28ed7ec545679c",
-    "references.jpg": "8f3265dc0538c1c6aba33cbd2f805144e8857c35ff46ec94ba18587d3aa0536d",
-    "review.jpg": "63dd04cfe2f44cc0716f54181cfe5097037ef9f8d0b402764689d037776b2a3a",
-    "search.jpg": "94c339d96c5703407746d7d460efbe253bc952bd2588a8a560b880f520ffadab",
-    "studio.jpg": "2c43446b2878413a16122e8a6220c72b9350802495c337929fbeaa4dffe9f30a",
-    "templates.jpg": "9c575889e4dbfbd037aee0e1caee6345c60e760b36a56de630e6beb4f244fa81"
+    "domains.jpg": "86ec524d250a0f63600899e932855c45bd0d8e47f545f259ff7855caeee5e2b0",
+    "edit.jpg": "efff2f33b4f4a31daa98809aca33fc0ebf7b64510096c992f2749c4929dbf610",
+    "generate.jpg": "f9c9e82557c7f5ee61ef5d7bcb76890c8e22b6423b50b83dd83dbd050e43b149",
+    "intro.jpg": "627d236faf9019d4320a31353615f0a95649d0d06eacd8c5e0c526b2da7de2c7",
+    "search.jpg": "1453b830df8370f456f077749c8e5d0a6cb661d0c0671e7f7d72696404e34b94",
+    "templates.jpg": "c1ee6ff1e9acceab8511452aa5d1482bc93dcd26edd3e0ee58ab20bac612dcaa"
+  },
+  "editorial_timing": {
+    "fps": 25,
+    "source_frames": 1150,
+    "frames": 775,
+    "speech_lead_seconds": 0.16,
+    "speech_tail_seconds": 0.24,
+    "audio_edge_fade_seconds": 0.01,
+    "tempo_changed": false,
+    "edits": [
+      {
+        "id": "intro",
+        "source_start_frame": 10,
+        "source_stop_frame": 139,
+        "source_chapter_start_frame": 0,
+        "source_chapter_frames": 175,
+        "start_frame": 0,
+        "stop_frame": 129,
+        "speech_start": 0.6,
+        "speech_end": 5.31
+      },
+      {
+        "id": "search",
+        "source_start_frame": 184,
+        "source_stop_frame": 301,
+        "source_chapter_start_frame": 175,
+        "source_chapter_frames": 175,
+        "start_frame": 129,
+        "stop_frame": 246,
+        "speech_start": 0.54,
+        "speech_end": 4.79
+      },
+      {
+        "id": "domains",
+        "source_start_frame": 360,
+        "source_stop_frame": 471,
+        "source_chapter_start_frame": 350,
+        "source_chapter_frames": 150,
+        "start_frame": 246,
+        "stop_frame": 357,
+        "speech_start": 0.57,
+        "speech_end": 4.56
+      },
+      {
+        "id": "templates",
+        "source_start_frame": 514,
+        "source_stop_frame": 611,
+        "source_chapter_start_frame": 500,
+        "source_chapter_frames": 175,
+        "start_frame": 357,
+        "stop_frame": 454,
+        "speech_start": 0.74,
+        "speech_end": 4.17
+      },
+      {
+        "id": "generate",
+        "source_start_frame": 684,
+        "source_stop_frame": 798,
+        "source_chapter_start_frame": 675,
+        "source_chapter_frames": 175,
+        "start_frame": 454,
+        "stop_frame": 568,
+        "speech_start": 0.54,
+        "speech_end": 4.66
+      },
+      {
+        "id": "edit",
+        "source_start_frame": 859,
+        "source_stop_frame": 980,
+        "source_chapter_start_frame": 850,
+        "source_chapter_frames": 175,
+        "start_frame": 568,
+        "stop_frame": 689,
+        "speech_start": 0.54,
+        "speech_end": 4.96
+      },
+      {
+        "id": "outro",
+        "source_start_frame": 1035,
+        "source_stop_frame": 1121,
+        "source_chapter_start_frame": 1025,
+        "source_chapter_frames": 125,
+        "start_frame": 689,
+        "stop_frame": 775,
+        "speech_start": 0.56,
+        "speech_end": 3.07
+      }
+    ],
+    "source_video_sha256": "c7f40f980af538e1b45d34c59a062e2c454bbd1ee0f6b70934e7d2da6b566b23",
+    "source_actor_sha256": "691a45df12b13efbc9bb779b7686af3604484e7823a4ea4d68e5a22443ec8130",
+    "source_storyboard_sha256": "270953f236b3b6857d402574e71bb100e7f5e88f88171c875f53845d35d3d4be",
+    "source_version": "da2807efaa96",
+    "method": "Matched25fps trims of video/audio/captions; no speed change or new model generation"
   }
 }

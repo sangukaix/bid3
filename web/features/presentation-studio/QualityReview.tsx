@@ -5,8 +5,8 @@ export default function QualityReview({ review }: { review?: Quality }) {
   const pages = review.pages;
   const repaired = pages.filter(p => p.repaired_once).length;
   const findings = pages.flatMap(p => p.findings.map(f => ({ ...f, page: p.page })));
-  return <details className="rounded-xl border border-violet-100 bg-white p-4" open={findings.length > 0}>
-    <summary className="cursor-pointer text-sm font-semibold text-violet-900">작성 검수 · {pages.length}쪽 확인{repaired > 0 ? ` · ${repaired}쪽 보완` : ""}{findings.length > 0 ? ` · 확인할 내용 ${findings.length}개` : ""}</summary>
+  return <details className="rounded-xl border border-blue-100 bg-white p-4" open={findings.length > 0}>
+    <summary className="cursor-pointer text-sm font-semibold text-blue-900">작성 검수 · {pages.length}쪽 확인{repaired > 0 ? ` · ${repaired}쪽 보완` : ""}{findings.length > 0 ? ` · 확인할 내용 ${findings.length}개` : ""}</summary>
     <div className="mt-3 space-y-3 text-xs leading-5 text-slate-600">
       {pages.map((p, i) => <div key={`${p.page}-${i}`} className="border-t border-slate-100 pt-3">
         <p className="font-semibold text-slate-800">{p.page}쪽 · 텍스트 공간 확인{p.semantic_checked ? " · Gemma 내용 검수" : ""}{p.repaired_once ? " · 한 번 보완 후 재검수" : ""}</p>

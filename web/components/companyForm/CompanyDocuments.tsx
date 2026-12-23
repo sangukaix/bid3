@@ -48,6 +48,7 @@ export default function CompanyDocuments({
   const [files, setFiles] = useState<Partial<Record<CompanyDocumentData['document_type'], File | null>>>({});
   const [message, setMessage] = useState("");
   const [isLoading, setIsLoading] = useState(true);
+  const [hasOpenedEvidence, setHasOpenedEvidence] = useState(false);
   const [uploadingType, setUploadingType] = useState<
     CompanyDocumentData["document_type"] | null
   >(null);
@@ -290,6 +291,20 @@ export default function CompanyDocuments({
           </p>
         )}
       </div>
-    </section><CompanyEvidenceLibrary documents={documents} /></div>
+    </section>
+    <details className="app-panel group rounded-lg border" onToggle={(event) => {
+      if (event.currentTarget.open) setHasOpenedEvidence(true);
+    }}>
+      <summary className="flex cursor-pointer list-none items-center justify-between gap-4 rounded-lg px-6 py-4 focus-visible:outline-2 focus-visible:outline-primary [&::-webkit-details-marker]:hidden">
+        <span>
+          <span className="block text-base font-bold text-slate-950">회사 근거 보관함</span>
+          <span className="mt-1 block text-sm text-slate-600">회사 자료에서 추출한 실적·인증 등 제안서 근거를 확인합니다.</span>
+        </span>
+        <span aria-hidden="true" className="shrink-0 text-sm font-semibold text-blue-700 group-open:hidden">펼치기 ↓</span>
+        <span aria-hidden="true" className="hidden shrink-0 text-sm font-semibold text-blue-700 group-open:inline">접기 ↑</span>
+      </summary>
+      {hasOpenedEvidence && <CompanyEvidenceLibrary documents={documents} />}
+    </details>
+    </div>
   );
 }

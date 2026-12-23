@@ -6,7 +6,7 @@ export default async function AccessPage({ searchParams }: { searchParams: Promi
     <main className="flex min-h-screen items-center justify-center bg-slate-100 px-5 py-12">
       <section className="w-full max-w-md rounded-2xl border border-slate-200 bg-white p-8 shadow-sm">
         <p className="text-xs font-semibold tracking-widest text-blue-600">AI BID · INVITED DEMO</p>
-        <h1 className="mt-3 text-2xl font-bold text-slate-950">AI비드 시연 접속</h1>
+        <h1 className="mt-3 text-2xl font-bold text-slate-950">AI입찰비서 시연 접속</h1>
         <p className="mt-3 text-sm leading-6 text-slate-600">초대받은 분을 위한 작업 공간입니다. 전달받은 접속 암호를 입력해 주세요.</p>
         <form action="/access/verify" className="mt-6 space-y-4" method="post">
           <label className="block text-sm font-semibold text-slate-700" htmlFor="demo-password">초대 암호</label>

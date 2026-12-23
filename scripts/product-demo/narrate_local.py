@@ -23,6 +23,7 @@ def digest(path):
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('--output', type=Path, required=True)
+    parser.add_argument('--story', type=Path, default=ROOT / 'web/features/product-demo/storyboard.json')
     parser.add_argument('--model-dir', type=Path, required=True)
     parser.add_argument('--download', action='store_true')
     parser.add_argument('--speed', type=float, default=1.13)
@@ -52,14 +53,14 @@ def main():
     tts = TTS(model='supertonic-2', model_dir=model_dir, auto_download=False,
               intra_op_num_threads=4, inter_op_num_threads=1)
     style = tts.get_voice_style('F2')
-    story = json.loads((ROOT / 'web/features/product-demo/storyboard.json').read_text('utf-8'))
+    story = json.loads(args.story.read_text('utf-8'))
     args.output.mkdir(parents=True, exist_ok=True)
     records = []
     for scene in story['scenes']:
         target = args.output / (scene['id'] + '.wav')
         if target.exists():
             raise ValueError('Previous narration is preserved; use a new output folder')
-        text = scene['narration'].replace('AI비드', '에이아이 비드').replace('IT', '아이티')
+        text = scene['narration'].replace('AI입찰비서', '에이아이 입찰비서').replace('AI비드', '에이아이 비드').replace('PPT', '피피티').replace('IT', '아이티')
         started = time.perf_counter()
         wav, duration = tts.synthesize(text, voice_style=style, lang='ko', total_steps=12, speed=args.speed)
         samples = wav.reshape(-1)

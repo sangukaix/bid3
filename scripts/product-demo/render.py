@@ -97,6 +97,21 @@ def rounded_paste(canvas, picture, xy, radius=16):
     canvas.paste(picture, xy, mask)
 
 
+def focus_rectangle(source_size, camera, picture_box, focus):
+    fx, fy, fw, fh = focus
+    if min(fx, fy) < 0 or min(fw, fh) <= 0 or fx + fw > 1 or fy + fh > 1:
+        raise ValueError('Highlight must identify a visible region of the captured screenshot')
+    sw, sh = source_size
+    left, top, crop_w, crop_h = camera
+    px, py, width, height = picture_box
+    x0, y0 = max(left, fx * sw), max(top, fy * sh)
+    x1, y1 = min(left + crop_w, (fx + fw) * sw), min(top + crop_h, (fy + fh) * sh)
+    if x1 <= x0 or y1 <= y0:
+        return None
+    return (px + (x0 - left) * width / crop_w, py + (y0 - top) * height / crop_h,
+            px + (x1 - left) * width / crop_w, py + (y1 - top) * height / crop_h)
+
+
 def screen_card(canvas, scene, local, duration, box):
     x, y, width, height = box
     # Resize once per screenshot; camera movement uses the original aspect ratio.
@@ -122,25 +137,17 @@ def screen_card(canvas, scene, local, duration, box):
     draw.rectangle((x + 2, y + 24, x + width - 2, y + 44), fill='#edf1f3')
     for i, color in enumerate(['#dca6a3', '#dcc895', '#9cbfb1']):
         draw.ellipse((x + 19 + i * 23, y + 17, x + 28 + i * 23, y + 26), fill=color)
-    text(draw, (x + 110, y + 10), 'AI비드  /  ' + scene['chapter'], 17, '#4e6472')
+    text(draw, (x + 110, y + 10), 'AI입찰비서  /  ' + scene['chapter'], 17, '#4e6472')
     text(draw, (x + width - 165, y + 10), '실제 서비스 화면', 16, '#647783')
     px = x + (width - picture.width) // 2
     py = y + 46 + (height - 56 - picture.height) // 2
     rounded_paste(canvas, picture, (px, py), 10)
     draw = ImageDraw.Draw(canvas)
     if scene.get('focus') and local > 2.5:
-        fx, fy, fw, fh = scene['focus']
-        sx, sy = picture.width / crop_w, picture.height / crop_h
-        rect = (px + (fx * source.width - left) * sx, py + (fy * source.height - top) * sy,
-                px + ((fx + fw) * source.width - left) * sx, py + ((fy + fh) * source.height - top) * sy)
-        color = COLORS[scene['accent']]
-        draw.rounded_rectangle(rect, radius=9, outline=color, width=3)
-        # A deliberately slow cursor guides the eye; it does not simulate a real API result.
-        arrival = ease((local - 2.5) / 1.3)
-        cx = rect[2] - 20 + (1 - arrival) * 100
-        cy = rect[3] - 10 + (1 - arrival) * 70
-        draw.polygon([(cx, cy), (cx + 3, cy + 25), (cx + 10, cy + 17), (cx + 23, cy + 17)],
-                     fill='#172c3a', outline='#ffffff', width=2)
+        rect = focus_rectangle(source.size, (left, top, crop_w, crop_h),
+                               (px, py, picture.width, picture.height), scene['focus'])
+        if rect:
+            draw.rounded_rectangle(rect, radius=9, outline=COLORS[scene['accent']], width=3)
 
 
 def render_frame(story, scene, index, local, timeline, total):
@@ -153,7 +160,7 @@ def render_frame(story, scene, index, local, timeline, total):
     # Fixed editorial grid avoids text/viewport drift across exports.
     draw.rounded_rectangle((76, 58, 124, 106), radius=13, fill=accent)
     text(draw, (85, 65), 'AI', 26, '#142e37', True)
-    text(draw, (141, 63), 'AI비드', 29, '#edf8f7', True)
+    text(draw, (141, 63), 'AI입찰비서', 29, '#edf8f7', True)
     text(draw, (1590, 70), 'PRODUCT WALKTHROUGH', 16, '#8ca3af')
     draw.line((76, 133, 1844, 133), fill='#31444f', width=1)
 
@@ -169,7 +176,7 @@ def render_frame(story, scene, index, local, timeline, total):
         x = 90
         for tag in scene['tags']:
             x = pill(draw, x, 700, tag, accent, size=24)
-        text(draw, (90, 827), '자료 수집    →    작성 계획    →    함께 수정    →    검토 · 내보내기', 24, '#b5c7ce')
+        text(draw, (90, 827), '공고 확인    →    분야별 양식    →    초안 생성    →    미리보기 수정', 24, '#b5c7ce')
     else:
         text(draw, (88, 185), scene['eyebrow'], 18, accent)
         for row, line in enumerate(scene['title']):
@@ -280,17 +287,24 @@ def build_audio(story, narration_folder, target, silent):
 
 
 def main():
+    global PUBLIC, STORY_PATH
     parser = argparse.ArgumentParser()
     parser.add_argument('--preview', action='store_true', help='Render each scene midpoint plus contact sheet only.')
     parser.add_argument('--silent', action='store_true', help='Export without narration/music.')
+    parser.add_argument('--story', type=Path, default=STORY_PATH)
+    parser.add_argument('--public-dir', type=Path, default=PUBLIC)
+    parser.add_argument('--narration-dir', type=Path, default=ROOT / '.local/product-demo/narration')
+    parser.add_argument('--work-dir', type=Path, default=ROOT / '.local/product-demo/render')
     args = parser.parse_args()
+    PUBLIC, STORY_PATH = args.public_dir.resolve(), args.story.resolve()
+    PUBLIC.mkdir(parents=True, exist_ok=True)
     story = json.loads(STORY_PATH.read_text(encoding='utf-8'))
     assert (story['width'], story['height']) == (W, H)
     ids = [s['id'] for s in story['scenes']]
     assert len(set(ids)) == len(ids)
     assert all(isinstance(s['duration'], int) and s['duration'] > 0 for s in story['scenes'])
     total = sum(s['duration'] for s in story['scenes'])
-    qa = ROOT / '.local/product-demo/render'
+    qa = args.work_dir.resolve()
     qa.mkdir(parents=True, exist_ok=True)
     thumbnails = []
     offset = 0
@@ -311,7 +325,7 @@ def main():
     with tempfile.TemporaryDirectory(prefix='bid3-demo-', dir=qa) as tmp:
         tmp = Path(tmp)
         audio_path = tmp / 'audio.wav'
-        has_audio = build_audio(story, ROOT / '.local/product-demo/narration', audio_path, args.silent)
+        has_audio = build_audio(story, args.narration_dir.resolve(), audio_path, args.silent)
         command = [ffmpeg, '-hide_banner', '-loglevel', 'error', '-y', '-f', 'rawvideo', '-vcodec', 'rawvideo',
                    '-pix_fmt', 'rgb24', '-s', f'{W}x{H}', '-r', str(story['fps']), '-i', '-']
         if has_audio:
@@ -340,13 +354,13 @@ def main():
                 if encoder.poll() is None:
                     encoder.kill()
         # Also embed subtitles for the downloaded MP4; the web uses the same VTT.
-        (tmp / 'captions.vtt').write_text(caption_text(story), encoding='utf-8')
+        (tmp / 'captions.vtt').write_text(caption_text(story, args.narration_dir.resolve()), encoding='utf-8')
         subprocess.run([ffmpeg, '-v', 'error', '-y', '-i', str(tmp / 'intro.mp4'), '-i', str(tmp / 'captions.vtt'),
                         '-c', 'copy', '-c:s', 'mov_text', '-metadata:s:s:0', 'language=kor',
                         '-disposition:s:0', 'default', '-movflags', '+faststart', str(tmp / 'captioned.mp4')], check=True)
         os.replace(tmp / 'captioned.mp4', PUBLIC / 'intro.mp4')
     render_frame(story, story['scenes'][0], 0, 3.5, 0, total).save(PUBLIC / 'poster.webp', quality=94)
-    (PUBLIC / 'captions.ko.vtt').write_text(caption_text(story), encoding='utf-8')
+    (PUBLIC / 'captions.ko.vtt').write_text(caption_text(story, args.narration_dir.resolve()), encoding='utf-8')
     result = {'version': story['version'], 'duration': total, 'resolution': [W, H], 'fps': story['fps'],
               'storyboard_sha256': hashlib.sha256(json.dumps(story, sort_keys=True, ensure_ascii=False).encode('utf-8')).hexdigest(),
               'narration': has_audio, 'sha256': hashlib.sha256((PUBLIC / 'intro.mp4').read_bytes()).hexdigest(),

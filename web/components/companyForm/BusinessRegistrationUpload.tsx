@@ -78,33 +78,36 @@ export default function BusinessRegistrationUpload({ onExtracted }: BusinessRegi
     }
   }
 
-  function handleDrop(event: DragEvent<HTMLDivElement>) {
+  function handleDrop(event: DragEvent<HTMLElement>) {
     event.preventDefault();
+    if (isAnalyzing) return;
     const file = event.dataTransfer.files[0];
     if (file) void analyzeFile(file);
   }
 
   return (
-    <div className="md:col-span-3">
-      <div
-        className="flex min-h-32 flex-col items-center justify-center rounded-lg border border-dashed border-blue-300 bg-blue-50/60 px-5 py-6 text-center transition hover:border-blue-500 hover:bg-blue-50"
-        onDragOver={(event) => event.preventDefault()}
-        onDrop={handleDrop}
-      >
-        <p className="text-sm font-bold text-slate-800">사업자등록증 첨부</p>
-        <p className="mt-1 text-xs leading-5 text-slate-500">
-          첨부 시 기본 정보가 자동으로 입력되며 더욱 정밀한 AI 분석 결과를 받아보실 수 있습니다.
-        </p>
+    <section
+      aria-labelledby="company-registration-title"
+      className="rounded-xl border border-blue-200 bg-blue-50/60 px-5 py-4 sm:px-6"
+      onDragOver={(event) => event.preventDefault()}
+      onDrop={handleDrop}
+    >
+      <div className="flex flex-wrap items-center justify-between gap-3">
+        <div className="min-w-0 flex-1 basis-52">
+          <h2 className="text-base font-bold text-slate-900" id="company-registration-title">사업자등록증으로 기본 정보 채우기</h2>
+          <p className="mt-1 text-sm leading-6 text-slate-600">서류를 올리면 회사명, 등록번호, 대표자명, 주소를 읽어 입력합니다.</p>
+        </div>
         <div
-          className={`relative mt-3 overflow-hidden rounded-md border border-blue-200 bg-white px-3 py-1.5 text-xs font-normal text-blue-700 transition-colors ${
-            isAnalyzing ? "cursor-wait text-slate-400" : "cursor-pointer hover:border-blue-300 hover:bg-blue-100"
+          className={`relative flex min-h-10 shrink-0 items-center overflow-hidden rounded-md border border-blue-200 bg-white px-4 text-sm font-semibold text-blue-800 transition-colors focus-within:ring-2 focus-within:ring-blue-500 focus-within:ring-offset-2 ${
+            isAnalyzing ? "cursor-wait text-slate-500" : "cursor-pointer hover:border-blue-400 hover:bg-blue-100"
           }`}
         >
           <span className="pointer-events-none">
             {isAnalyzing ? "분석 중..." : "파일 선택"}
           </span>
           <input
-            aria-label="파일 선택"
+            accept="application/pdf,image/jpeg,image/png"
+            aria-label="사업자등록증 파일 선택"
             className="absolute inset-0 h-full w-full cursor-pointer opacity-0 disabled:cursor-wait"
             disabled={isAnalyzing}
             onChange={(event) => {
@@ -116,7 +119,8 @@ export default function BusinessRegistrationUpload({ onExtracted }: BusinessRegi
           />
         </div>
       </div>
+      <p className="mt-2 text-xs text-slate-500">PDF, JPG, PNG · 최대 5MB</p>
       {message && <p className="mt-2 text-sm text-blue-700" role="status">{message}</p>}
-    </div>
+    </section>
   );
 }

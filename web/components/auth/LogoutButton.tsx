@@ -1,12 +1,10 @@
 "use client";
 
-import { useRouter } from "next/navigation";
 import { useState } from "react";
 
 import { API_BASE_URL } from "@/lib/api";
 
 export default function LogoutButton() {
-  const router = useRouter(); // 로그아웃 후 로그인 페이지로 이동
   const [isLoggingOut, setIsLoggingOut] = useState(false); // 중복 클릭 방지 상태
 
   async function handleLogout() {
@@ -18,6 +16,7 @@ export default function LogoutButton() {
         await fetch(`${API_BASE_URL}/api/auth/logout/`, {
           method: "POST",
           headers: { Authorization: `Token ${token}` }, // Django에 로그인 사용자 전달
+          signal: AbortSignal.timeout(5000),
         });
       }
     } catch {
@@ -25,8 +24,7 @@ export default function LogoutButton() {
     } finally {
       localStorage.removeItem("auth_token"); // 브라우저의 로그인 인증표 삭제
       localStorage.removeItem("auth_user"); // 브라우저의 사용자 정보 삭제
-      router.push("/login");
-      router.refresh();
+      window.location.reload(); // 현재 화면을 유지하면서 화면에 남은 회원 데이터를 지웁니다.
     }
   }
 

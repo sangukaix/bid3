@@ -29,7 +29,7 @@ export default async function BidListPage({ searchParams }: PageProps) { // /das
 
   return (
     <section className="min-w-0"> {/* 표가 넓어져도 대시보드 영역을 밀어내지 않도록 설정 */}
-      <PageHeader title="입찰공고 목록" /> {/* 모든 페이지에서 같은 위치와 크기로 제목 표시 */}
+      <PageHeader title="입찰공고 목록" description="나라장터의 물품·용역·공사 공고를 검색하고 원문을 확인하세요." />
 
       <BidList filters={filters} /> {/* 요약, 검색 필터, 표를 한 번에 표시 */}
     </section>

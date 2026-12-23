@@ -18,6 +18,7 @@ urlpatterns = [
     path("bids/<str:bid_ntce_no>/analysis/pdf/", views.bid_analysis_pdf), #저장된 분석 PDF 내려받기
     path("bids/<str:bid_ntce_no>/proposal/", views.bid_proposal), #공고별 제안서 생성과 조회
     path("bids/<str:bid_ntce_no>/proposal/preview/", views.bid_proposal_preview), #현재 제안서 PDF 미리보기
+    path("bids/<str:bid_ntce_no>/proposal/preview/pages/<int:page_number>/", views.bid_proposal_preview_page),
     path("bids/<str:bid_ntce_no>/proposal/feedback/", views.bid_proposal_feedback), #미리보기 채팅 수정
     path("bids/<str:bid_ntce_no>/proposal/finalize/", views.bid_proposal_finalize), #검토한 제안서를 최종본으로 확정
     path("bids/<str:bid_ntce_no>/proposal/output-review/", views.bid_proposal_output_review),

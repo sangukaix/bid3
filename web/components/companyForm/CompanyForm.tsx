@@ -119,10 +119,40 @@ export default function CompanyForm({ initialProfile, onCancel, onSaved }: Compa
   }
 
   return (
-    <form className="mt-6 max-w-5xl space-y-5" onSubmit={handleSubmit}> {/* 여러 입력 영역과 저장 버튼을 하나의 폼으로 묶음 */}
-      <FormSection columns={3} title="기본 정보" description="회사를 확인하기 위한 기본 정보를 입력해주세요.">
-        <BusinessRegistrationUpload onExtracted={applyBusinessRegistration} />
+    <form className="mt-5 space-y-5 [&_input]:scroll-mt-44 [&_select]:scroll-mt-44 [&_textarea]:scroll-mt-44" onSubmit={handleSubmit}>
+      <div className="sticky top-[100px] z-10 rounded-xl border border-line bg-white/95 px-4 py-3 shadow-sm backdrop-blur md:top-16">
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <h2 className="text-sm font-bold text-slate-900">{isEditing ? "회사 정보 수정" : "회사 정보 등록"}</h2>
+          <div className="ml-auto flex items-center gap-2">
+            {isEditing && (
+              <button
+                className="rounded-md border border-slate-300 bg-white px-3 py-2 text-sm font-semibold text-slate-700 hover:bg-slate-50 disabled:opacity-60 sm:px-4"
+                disabled={isSubmitting}
+                onClick={onCancel}
+                type="button"
+              >
+                취소
+              </button>
+            )}
+            <button
+              className="rounded-md bg-blue-700 px-3 py-2 text-sm font-semibold text-white transition-colors hover:bg-blue-800 disabled:bg-slate-500 sm:px-4"
+              disabled={isSubmitting}
+              type="submit"
+            >
+              {isSubmitting ? "저장 중..." : "저장"}
+            </button>
+          </div>
+        </div>
+        {message && (
+          <p className="mt-2 rounded-md bg-slate-100 px-3 py-2 text-sm text-slate-700" role="status">
+            {message}
+          </p>
+        )}
+      </div>
 
+      <BusinessRegistrationUpload onExtracted={applyBusinessRegistration} />
+
+      <FormSection title="기본 정보" description="회사를 확인하기 위한 기본 정보를 입력해주세요.">
         <Input label="회사명" name="company_name" onChange={(event) => setBasicInfo({ ...basicInfo, company_name: event.target.value })} placeholder="예: 비드링크" required showRequiredMark value={basicInfo.company_name} />
         <Input label="사업자등록번호" name="business_registration_number" onChange={(event) => setBasicInfo({ ...basicInfo, business_registration_number: event.target.value })} placeholder="000-00-00000" required showRequiredMark value={basicInfo.business_registration_number} />
         <Input label="대표자명" name="representative_name" onChange={(event) => setBasicInfo({ ...basicInfo, representative_name: event.target.value })} placeholder="예: 김대표" required showRequiredMark value={basicInfo.representative_name} />
@@ -133,7 +163,7 @@ export default function CompanyForm({ initialProfile, onCancel, onSaved }: Compa
         <Input defaultValue={initialProfile?.website_url_1} label="회사 홈페이지 1" name="website_url_1" type="url" placeholder="https://company.com" />
         <Input defaultValue={initialProfile?.website_url_2} label="회사 홈페이지 2" name="website_url_2" type="url" placeholder="https://brand.company.com" />
 
-        <div className="md:col-span-3"> {/* 주소 입력칸은 세 열 전체를 사용 */}
+        <div className="md:col-span-2">
           <Input label="회사 소재지" name="address" onChange={(event) => setBasicInfo({ ...basicInfo, address: event.target.value })} placeholder="예: 서울특별시 강남구 테헤란로 123" required showRequiredMark value={basicInfo.address} />
         </div>
       </FormSection>
@@ -231,32 +261,6 @@ export default function CompanyForm({ initialProfile, onCancel, onSaved }: Compa
           />
         </div>
       </FormSection>
-
-      {message && (
-        <p className="rounded-md bg-slate-100 px-4 py-3 text-sm text-slate-700" role="status">
-          {message}
-        </p>
-      )}
-
-      <div className="sticky bottom-4 z-10 flex items-center justify-end gap-2 rounded-lg border border-slate-200 bg-white/95 p-3 shadow-sm backdrop-blur"> {/* 긴 양식에서도 저장 버튼을 바로 사용할 수 있는 영역 */}
-        {isEditing && (
-          <button
-            className="rounded-md border border-slate-300 bg-white px-6 py-3 text-sm font-semibold text-slate-700 hover:bg-slate-50"
-            onClick={onCancel}
-            type="button"
-          >
-            취소
-          </button>
-        )}
-
-        <button
-          className="rounded-md bg-blue-600 px-6 py-3 text-sm font-semibold text-white transition-colors hover:bg-blue-700 disabled:bg-slate-300"
-          disabled={isSubmitting}
-          type="submit"
-        >
-          {isSubmitting ? "저장 중..." : isEditing ? "수정 저장" : "회사 정보 저장"}
-        </button>
-      </div>
     </form>
   );
 }

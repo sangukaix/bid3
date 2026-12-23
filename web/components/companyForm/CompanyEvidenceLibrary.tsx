@@ -113,9 +113,8 @@ export default function CompanyEvidenceLibrary({documents}:{documents:CompanyDoc
     } catch (error) {setMessage(error instanceof Error ? error.message : "원문을 확인하지 못했습니다.");}
   }
 
-  return <section className="app-panel overflow-hidden rounded-lg border">
+  return <div className="border-t border-line">
     <div className="border-b border-slate-200 px-6 py-4">
-      <h2 className="text-base font-bold text-slate-950">회사 근거 보관함</h2>
       <p className="mt-1 text-sm leading-6 text-slate-500">원문을 확인한 항목만 제안서의 검토 완료 근거로 사용합니다. 만료되거나 원문이 바뀌면 재확인이 필요합니다.</p>
       <p className="mt-2 text-xs text-slate-600">검토 완료 {listing.counts.approved ?? 0} · 검토 대기 {listing.counts.pending ?? 0} · 재확인 {(listing.counts.expired ?? 0)+(listing.counts.changed ?? 0)} · 사용 제외 {listing.counts.excluded ?? 0}</p>
     </div>
@@ -169,5 +168,5 @@ export default function CompanyEvidenceLibrary({documents}:{documents:CompanyDoc
       <button type="button" disabled={listing.page>=listing.pages} onClick={()=>{setPage(listing.page+1);setEditing(null);}} className="cursor-pointer disabled:opacity-40">다음</button>
     </div>}
     <p className="border-t border-slate-200 px-6 py-3 text-xs leading-5 text-slate-500">검토 완료는 담당자가 자료를 확인했다는 기록입니다. 증빙 진위나 개별 입찰의 참가 자격 판정을 대신하지 않습니다. 스캔 PDF는 텍스트 인식이 필요할 수 있습니다.</p>
-  </section>;
+  </div>;
 }

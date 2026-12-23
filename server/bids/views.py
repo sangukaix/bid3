@@ -1823,6 +1823,30 @@ def bid_proposal_preview(request, bid_ntce_no):
     )
 
 
+@api_view(["GET"])
+@permission_classes([IsAuthenticated])
+def bid_proposal_preview_page(request, bid_ntce_no, page_number):
+    """본인 제안서 PDF의 실제 페이지를 이미지로 전달합니다."""
+    from io import BytesIO
+    from .services.proposal_preview import render_proposal_page
+
+    proposal = BidProposal.objects.filter(
+        saved_bid__user=request.user,
+        saved_bid__bid_notice__bid_ntce_no=bid_ntce_no,
+    ).select_related("saved_bid__user", "saved_bid__bid_notice").first()
+    if proposal is None or not proposal.generated_file:
+        return Response({"error": "미리볼 제안서가 없습니다."}, status=status.HTTP_404_NOT_FOUND)
+    if (proposal.revision_plan or {}).get("status") == "generating":
+        return Response({"error": "제안서 생성이 끝난 뒤 확인해 주세요."}, status=status.HTTP_409_CONFLICT)
+    try:
+        pixels = render_proposal_page(proposal, page_number)
+    except ValueError as error:
+        return Response({"error": str(error)}, status=status.HTTP_400_BAD_REQUEST)
+    response = FileResponse(BytesIO(pixels), content_type="image/png")
+    response["Cache-Control"] = "private, no-store"
+    return response
+
+
 @api_view(["POST"])
 @permission_classes([IsAuthenticated])
 def bid_proposal_feedback(request, bid_ntce_no):

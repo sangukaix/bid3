@@ -2,13 +2,14 @@
 
 import { useState } from "react";
 
+import LoginLink from "@/components/auth/LoginLink";
 import { API_BASE_URL } from "@/lib/api";
 
 type SaveBidButtonProps = {
   bidNtceNo: string; // 저장 API에 전달할 나라장터 공고번호
 };
 
-type SaveState = "idle" | "saving" | "saved" | "error";
+type SaveState = "idle" | "saving" | "saved" | "error" | "login";
 
 export default function SaveBidButton({ bidNtceNo }: SaveBidButtonProps) {
   const [saveState, setSaveState] = useState<SaveState>("idle"); // 버튼의 현재 상태
@@ -18,8 +19,7 @@ export default function SaveBidButton({ bidNtceNo }: SaveBidButtonProps) {
     const token = localStorage.getItem("auth_token"); // 로그인할 때 브라우저에 저장한 인증표
 
     if (!token) {
-      setSaveState("error");
-      setErrorMessage("로그인 후 공고를 저장할 수 있습니다.");
+      setSaveState("login");
       return;
     }
 
@@ -36,6 +36,10 @@ export default function SaveBidButton({ bidNtceNo }: SaveBidButtonProps) {
         body: JSON.stringify({ bid_ntce_no: bidNtceNo }), // 선택한 공고번호를 JSON으로 전송
       });
 
+      if (response.status === 401 || response.status === 403) {
+        setSaveState("login");
+        return;
+      }
       if (!response.ok) {
         const contentType = response.headers.get("content-type") ?? "";
         let message = `공고 저장 요청에 실패했습니다. (${response.status})`;
@@ -72,11 +76,17 @@ export default function SaveBidButton({ bidNtceNo }: SaveBidButtonProps) {
         title={errorMessage || "이 공고를 내가 저장한 공고에 추가"}
         type="button"
       >
-        {saveState === "idle" ? <><span>공고</span><span>저장</span></> : null}
+        {saveState === "idle" || saveState === "login" ? "저장" : null}
         {saveState === "saving" ? "저장 중" : null}
         {saveState === "saved" ? "저장됨" : null}
         {saveState === "error" ? "다시 시도" : null}
       </button>
+
+      {saveState === "login" && (
+        <span className="whitespace-normal text-center text-xs text-slate-600" role="status">
+          <LoginLink className="font-semibold text-blue-700 underline" /> 후 저장
+        </span>
+      )}
 
       {errorMessage && (
         <span className="max-w-28 whitespace-normal text-center text-xs text-red-600" role="alert">

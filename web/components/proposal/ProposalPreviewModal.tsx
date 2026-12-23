@@ -2,8 +2,10 @@
 
 import type { ReactNode } from "react";
 import { useEffect, useState } from "react";
+import ProposalSlidesPreview from "@/components/proposal/ProposalSlidesPreview";
 
 type ProposalPreviewModalProps = {
+  bidNtceNo: string;
   previewUrl: string;
   slideCount: number;
   renderAssistant: (selectedPage: number) => ReactNode;
@@ -11,6 +13,7 @@ type ProposalPreviewModalProps = {
 };
 
 export default function ProposalPreviewModal({
+  bidNtceNo,
   previewUrl,
   slideCount,
   renderAssistant,
@@ -97,15 +100,10 @@ export default function ProposalPreviewModal({
 
           <main className="relative flex min-h-0 min-w-0 flex-col bg-slate-200">
             <div className="min-h-0 flex-1 p-1">
-              <iframe
-                className="h-full min-h-[420px] w-full bg-white"
-                key={selectedPage}
-                src={`${previewUrl}#page=${selectedPage}&view=FitH&toolbar=0&navpanes=0&scrollbar=1`}
-                title={`제안서 ${selectedPage}쪽 미리보기`}
-              />
+              <ProposalSlidesPreview bidNtceNo={bidNtceNo} onVisiblePageChange={setSelectedPage} selectedPage={selectedPage} slideCount={pageCount} />
             </div>
             <p className="shrink-0 border-t border-slate-200 bg-white px-3 py-2 text-xs text-slate-500">
-              화면이 비어 보이면 미리보기 PDF를 저장해 확인하세요. 최종 확정 전에는 검토용 초안입니다.
+              스크롤하거나 왼쪽 번호로 이동하세요. 최종 확정 전에는 검토용 초안입니다.
             </p>
           </main>
 

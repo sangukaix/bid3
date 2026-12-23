@@ -5,6 +5,8 @@ import { useEffect, useState } from "react";
 import LoginRequiredNotice from "@/components/auth/LoginRequiredNotice";
 import CompanyDocuments from "@/components/companyForm/CompanyDocuments";
 import CompanyForm from "@/components/companyForm/CompanyForm";
+import CompanyProfileProgress from "@/components/companyForm/CompanyProfileProgress";
+import PageHeader from "@/components/layout/PageHeader";
 import { API_BASE_URL } from "@/lib/api";
 import { formatCompanyKeywords } from "@/lib/companyKeywords";
 import type { CompanyProfileData } from "@/types/company";
@@ -41,7 +43,7 @@ function InfoItem({ label, value, className = "" }: InfoItemProps) {
 
 function SummaryMetric({ label, value }: InfoItemProps) {
   return (
-    <div className="border-b border-slate-200 py-4 last:border-b-0">
+    <div className="min-w-0 rounded-lg bg-slate-50 p-3 sm:p-4">
       <dt className="text-xs font-semibold text-slate-500">{label}</dt>
       <dd className="mt-1 break-words text-base font-bold text-slate-950">{value || "-"}</dd>
     </div>
@@ -187,18 +189,43 @@ export default function CompanyProfile() {
     loadProfile();
   }, []);
 
+  const heading = (
+    <PageHeader
+      title="회사 프로필"
+      description={profile ? undefined : "회사 정보와 제안서에 참고할 자료를 관리합니다."}
+      note={profile && (
+        <p className="flex flex-wrap items-baseline gap-x-3 gap-y-1">
+          <strong className="break-words text-sm font-semibold text-slate-800">{profile.company_name}</strong>
+          <span>마지막 수정 {formatUpdatedAt(profile.updated_at)}</span>
+        </p>
+      )}
+    >
+      {profile && !isEditing && (
+        <button
+          className="rounded-md bg-blue-700 px-3 py-2.5 text-sm font-semibold text-white hover:bg-blue-800 sm:px-4"
+          onClick={() => setIsEditing(true)}
+          type="button"
+        >
+          회사정보 수정
+        </button>
+      )}
+    </PageHeader>
+  );
+
   if (profile === undefined) {
-    return <p className="mt-6 text-sm text-slate-500">회사 정보를 불러오는 중입니다.</p>;
+    return <>{heading}<p className="mt-6 text-sm text-slate-500">회사 정보를 불러오는 중입니다.</p></>;
   }
 
   if (needsLogin) {
-    return <LoginRequiredNotice />;
+    return <>{heading}<LoginRequiredNotice message="회사 정보, 업로드한 문서, 검토한 근거를 보려면 로그인해 주세요." /></>;
   }
 
   if (profile === null) {
     return (
       <>
-        {error && <p className="mt-6 rounded-md bg-red-50 px-4 py-3 text-sm text-red-700">{error}</p>}
+        {heading}
+        {error ? <p className="mt-6 rounded-md bg-red-50 px-4 py-3 text-sm text-red-700">{error}</p>
+          : <CompanyProfileProgress />}
         <CompanyForm onSaved={setProfile} />
       </>
     );
@@ -206,14 +233,18 @@ export default function CompanyProfile() {
 
   if (isEditing) {
     return (
-      <CompanyForm
-        initialProfile={profile}
-        onCancel={() => setIsEditing(false)}
-        onSaved={(updatedProfile) => {
-          setProfile(updatedProfile); // 수정된 회사 정보로 요약 갱신
-          setIsEditing(false);
-        }}
-      />
+      <>
+        {heading}
+        <CompanyProfileProgress profile={profile} />
+        <CompanyForm
+          initialProfile={profile}
+          onCancel={() => setIsEditing(false)}
+          onSaved={(updatedProfile) => {
+            setProfile(updatedProfile); // 수정된 회사 정보로 요약 갱신
+            setIsEditing(false);
+          }}
+        />
+      </>
     );
   }
 
@@ -221,74 +252,40 @@ export default function CompanyProfile() {
   const performances = parseStructuredRows(profile.past_performance);
 
   return (
-    <div className="mt-5 max-w-6xl space-y-5">
-      <section className="app-panel overflow-hidden rounded-lg border">
-        <div className="flex flex-wrap items-start justify-between gap-5 border-b border-slate-200 bg-slate-50 px-6 py-5 sm:px-7">
-          <div>
-            <p className="text-xs font-semibold text-blue-600">COMPANY PROFILE</p>
-            <h2 className="mt-2 text-2xl font-bold text-slate-950">{profile.company_name}</h2>
-            <div className="mt-3 flex flex-wrap items-center gap-2">
-              <span className="rounded-md border border-slate-200 bg-white px-2.5 py-1 text-xs font-medium text-slate-600">
-                {companyTypeLabels[profile.company_type] ?? "회사 구분 미등록"}
-              </span>
-              <span className="rounded-md bg-blue-50 px-2.5 py-1 text-xs font-medium text-blue-700">
-                {profile.industry || "사업 분야 미등록"}
-              </span>
-            </div>
-            <p className="mt-4 text-xs text-slate-500">
-              마지막 수정 {formatUpdatedAt(profile.updated_at)}
-            </p>
-          </div>
-          <button
-            className="cursor-pointer rounded-md border border-slate-300 bg-white px-4 py-2 text-sm font-semibold text-slate-700 transition hover:border-blue-300 hover:bg-blue-50 hover:text-blue-700"
-            onClick={() => setIsEditing(true)}
-            type="button"
-          >
-            회사정보 수정
-          </button>
-        </div>
-        <div className="grid lg:grid-cols-[minmax(0,1fr)_300px]">
-          <div className="px-6 py-6 sm:px-7">
-            <h3 className="text-sm font-bold text-slate-950">기본 정보</h3>
-            <dl className="mt-5 grid gap-x-8 gap-y-6 sm:grid-cols-2">
-              <InfoItem label="대표자" value={profile.representative_name} />
-              <InfoItem label="사업자등록번호" value={profile.business_registration_number} />
-              <InfoItem label="전화번호" value={profile.phone} />
-              <InfoItem label="이메일" value={profile.email} />
-              <InfoItem label="설립일" value={profile.established_date ?? "-"} />
-              <InfoItem className="sm:col-span-2" label="회사 소재지" value={profile.address} />
-              <div className="min-w-0 sm:col-span-2">
-                <dt className="text-xs font-semibold text-slate-500">회사 홈페이지</dt>
-                <dd className="mt-1 space-y-1">
-                  {profile.website_url_1 || profile.website_url_2 ? (
-                    <>
-                      <WebsiteLink url={profile.website_url_1} />
-                      <WebsiteLink url={profile.website_url_2} />
-                    </>
-                  ) : (
-                    <span className="text-sm text-slate-400">등록된 홈페이지가 없습니다.</span>
-                  )}
-                </dd>
-              </div>
-            </dl>
-          </div>
+    <div className="space-y-4">
+      {heading}
+      <CompanyProfileProgress profile={profile} />
 
-          <div className="border-t border-slate-200 bg-slate-50 px-6 py-5 lg:border-l lg:border-t-0">
-            <h3 className="text-sm font-bold text-slate-950">회사 규모</h3>
-            <dl className="mt-2">
-              <SummaryMetric label="회사 구분" value={companyTypeLabels[profile.company_type] ?? "-"} />
-              <SummaryMetric label="직원 수" value={profile.employee_count === null ? "-" : `${profile.employee_count}명`} />
-              <SummaryMetric label="자본금" value={formatAmount(profile.capital)} />
-              <SummaryMetric label="연 매출액" value={formatAmount(profile.annual_revenue)} />
-            </dl>
-          </div>
+      <section className="app-panel overflow-hidden rounded-xl border">
+        <div className="border-b border-line px-5 py-4 sm:px-6">
+          <h2 className="text-base font-bold text-slate-950">기본 정보</h2>
         </div>
+        <dl className="grid gap-x-8 gap-y-5 px-5 py-5 sm:grid-cols-2 sm:px-6">
+          <InfoItem label="대표자" value={profile.representative_name} />
+          <InfoItem label="사업자등록번호" value={profile.business_registration_number} />
+          <InfoItem label="전화번호" value={profile.phone} />
+          <InfoItem label="이메일" value={profile.email} />
+          <InfoItem label="설립일" value={profile.established_date ?? "-"} />
+          <InfoItem label="회사 소재지" value={profile.address} />
+          <div className="min-w-0 sm:col-span-2">
+            <dt className="text-xs font-semibold text-slate-500">회사 홈페이지</dt>
+            <dd className="mt-1 space-y-1">
+              {profile.website_url_1 || profile.website_url_2 ? (
+                <>
+                  <WebsiteLink url={profile.website_url_1} />
+                  <WebsiteLink url={profile.website_url_2} />
+                </>
+              ) : (
+                <span className="text-sm text-slate-500">등록된 홈페이지가 없습니다.</span>
+              )}
+            </dd>
+          </div>
+        </dl>
       </section>
 
-      <section className="app-panel overflow-hidden rounded-lg border">
-        <div className="border-b border-slate-200 bg-slate-50/70 px-6 py-4">
-          <h2 className="text-base font-bold text-slate-950">사업 역량</h2>
-          <p className="mt-1 text-sm text-slate-500">회사의 사업 분야와 입찰 수행 역량입니다.</p>
+      <section className="app-panel overflow-hidden rounded-xl border">
+        <div className="border-b border-line px-5 py-4 sm:px-6">
+          <h2 className="text-base font-bold text-slate-950">사업 정보</h2>
         </div>
         <div className="border-b border-slate-200 px-6 py-5">
           <div className="max-w-4xl">
@@ -300,6 +297,12 @@ export default function CompanyProfile() {
               />
             </div>
           </div>
+          <dl className="mt-4 grid grid-cols-2 gap-3 lg:grid-cols-4">
+            <SummaryMetric label="회사 구분" value={companyTypeLabels[profile.company_type] ?? "-"} />
+            <SummaryMetric label="직원 수" value={profile.employee_count === null ? "-" : `${profile.employee_count}명`} />
+            <SummaryMetric label="자본금" value={formatAmount(profile.capital)} />
+            <SummaryMetric label="연 매출액" value={formatAmount(profile.annual_revenue)} />
+          </dl>
         </div>
         <div className="grid divide-y divide-slate-200 md:grid-cols-2 md:divide-x md:divide-y-0">
           <DescriptionBlock title="주요 사업 내용" value={profile.main_business} />

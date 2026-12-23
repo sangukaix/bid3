@@ -120,7 +120,7 @@ export default function BidTable({ data, error, filters }: BidTableProps) { // �
   const visiblePages = data ? getVisiblePages(data.page, data.total_pages) : [];
 
   return (
-    <section className="app-panel overflow-hidden rounded-lg border">
+    <section className="app-panel overflow-hidden rounded-xl border">
       {/* 검색 결과 제목과 공고 개수를 보여주는 영역 */}
       <div className="flex items-center justify-between border-b border-slate-200 bg-slate-50/60 px-5 py-3.5">
         <h2 className="text-sm font-semibold text-slate-800">
@@ -134,20 +134,20 @@ export default function BidTable({ data, error, filters }: BidTableProps) { // �
 
       {/* 화면이 좁을 때 표를 가로로 스크롤할 수 있게 하는 영역 */}
       <div className="overflow-x-auto">
-        <table className="w-full min-w-[1000px] border-collapse text-left text-sm">
+        <table className="w-full min-w-[830px] border-collapse text-left text-sm">
           <thead className="bg-slate-50 text-slate-600">
             <tr>
               <th className="w-24 whitespace-nowrap px-3 py-3 font-semibold" scope="col">
                 구분
               </th>
 
-              <th className="min-w-[440px] px-4 py-3 text-center font-semibold" scope="col">
+              <th className="min-w-[230px] px-3 py-3 font-semibold" scope="col">
                 공고명
               </th>
 
               <th className="w-36 whitespace-nowrap px-4 py-3 font-semibold" scope="col">
                 <label className={`relative inline-flex cursor-pointer items-center gap-1 ${filters.contract_method ? "text-blue-600" : ""}`}>
-                  <span>공고기관</span>
+                  <span>기관·계약방법</span>
                   <span aria-hidden="true" className="text-xs">▾</span>
                   <select
                     aria-label="계약방법 필터"
@@ -264,6 +264,7 @@ export default function BidTable({ data, error, filters }: BidTableProps) { // �
                   <span className="line-clamp-2" title={formatNoticeOrganization(bid)}>
                     {formatNoticeOrganization(bid)}
                   </span>
+                  {bid.cntrctCnclsMthdNm && <p className="mt-1 text-xs text-slate-500">{bid.cntrctCnclsMthdNm}</p>}
                 </td>
 
                 <td className="whitespace-nowrap px-4 py-4 text-slate-600">

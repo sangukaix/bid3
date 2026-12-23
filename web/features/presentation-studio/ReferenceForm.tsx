@@ -20,7 +20,7 @@ export default function ReferenceForm({ kind, capabilities, disabled, mutate }: 
   return <form onSubmit={submit} onChange={() => setSaved(false)} className="space-y-3">
     {kind === "upload" || kind === "image" ? <label className="block text-sm font-medium">
       {kind === "image" ? "참고 이미지 선택" : "참고자료 파일 선택"}
-      <input name="file" type="file" required disabled={disabled} accept={kind === "image" ? ".png,.jpg,.jpeg" : ".pdf,.docx,.pptx,.txt,.md,.csv,.json,.py,.js,.jsx,.ts,.tsx,.html,.css,.sql,.yaml,.yml"} className="mt-3 block w-full rounded-lg border border-violet-100 bg-white p-3 text-xs file:mr-3 file:rounded-md file:border-0 file:bg-violet-100 file:px-3 file:py-2 file:text-violet-900" />
+      <input name="file" type="file" required disabled={disabled} accept={kind === "image" ? ".png,.jpg,.jpeg" : ".pdf,.docx,.pptx,.txt,.md,.csv,.json,.py,.js,.jsx,.ts,.tsx,.html,.css,.sql,.yaml,.yml"} className="mt-3 block w-full rounded-lg border border-blue-100 bg-white p-3 text-xs file:mr-3 file:rounded-md file:border-0 file:bg-blue-100 file:px-3 file:py-2 file:text-blue-900" />
       <span className="mt-2 block text-xs font-normal text-slate-500">{kind === "image" ? "PNG·JPG · 16MB 이하. Gemma가 다음 요청에서 참고 이미지로 분석합니다." : "PDF·Word·PPTX·텍스트·코드 · 16MB 이하"}</span>
     </label> : <>
       <label className="block text-sm">자료 이름<input name="name" required maxLength={250} className={input} /></label>

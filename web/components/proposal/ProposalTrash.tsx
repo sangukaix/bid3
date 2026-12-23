@@ -88,8 +88,6 @@ export default function ProposalTrash() {
     window.dispatchEvent(new Event("proposal-projects-updated"));
   }
 
-  if (needsLogin) return <LoginRequiredNotice />;
-
   return (
     <section className="app-panel mt-6 overflow-hidden rounded-lg border">
       {message && (
@@ -97,7 +95,7 @@ export default function ProposalTrash() {
           {message}
         </p>
       )}
-      {isLoading ? (
+      {needsLogin ? <LoginRequiredNotice embedded message="보관한 프로젝트를 확인하려면 로그인해 주세요." /> : isLoading ? (
         <p className="px-5 py-14 text-center text-sm text-slate-500">
           휴지통을 불러오는 중입니다.
         </p>

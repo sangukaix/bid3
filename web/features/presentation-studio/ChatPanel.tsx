@@ -14,17 +14,17 @@ export default function ChatPanel({ project, page, disabled, mutate }: { project
     event.preventDefault();
     if (await mutate("chat/", "POST", { message: text, mode, count, slide: page })) setText("");
   }
-  return <aside className="flex min-h-[600px] flex-col rounded-2xl border border-violet-200 bg-white xl:sticky xl:top-5 xl:max-h-[calc(100vh-40px)]">
-    <div className="border-b border-violet-100 p-4"><h2 className="font-bold text-violet-900">Gemma와 함께 작성</h2></div>
+  return <aside className="flex min-h-[600px] flex-col rounded-2xl border border-blue-200 bg-white xl:sticky xl:top-5 xl:max-h-[calc(100vh-40px)]">
+    <div className="border-b border-blue-100 p-4"><h2 className="font-bold text-blue-900">Gemma와 함께 작성</h2></div>
     <div ref={scrollArea} className="min-h-0 flex-1 space-y-4 overflow-y-auto p-4" aria-live="polite">
       {messages.map(m => {
         const plan = m.plan || {};
         const changed = !!(plan.changes?.length || plan.additions?.length || plan.rewrite_slides?.length);
         const stale = !!plan.base_revision && plan.base_revision !== project.current.id;
-        return <article key={m.id} className={`rounded-xl p-3 text-sm ${m.role === "user" ? "ml-5 bg-violet-100" : "border border-slate-200 bg-slate-50"}`}>
-          <p className="mb-2 text-xs font-bold text-violet-800">{m.role === "user" ? "나" : "Gemma"}</p><div className="whitespace-pre-wrap break-words leading-6">{m.content}</div>
+        return <article key={m.id} className={`rounded-xl p-3 text-sm ${m.role === "user" ? "ml-5 bg-blue-100" : "border border-slate-200 bg-slate-50"}`}>
+          <p className="mb-2 text-xs font-bold text-blue-800">{m.role === "user" ? "나" : "Gemma"}</p><div className="whitespace-pre-wrap break-words leading-6">{m.content}</div>
           {!!plan.questions?.length && <div className="mt-3 rounded-lg bg-amber-50 p-3"><p className="font-semibold text-amber-900">확인이 필요해요</p><ul className="mt-2 list-disc space-y-1 pl-4">{plan.questions.map((q, i) => <li key={i}>{q}</li>)}</ul><p className="mt-2 text-xs text-slate-500">아래에 답변하고 원하는 작성 모드를 선택해 다시 보내 주세요.</p></div>}
-          {!!plan.image_requests?.length && <div className="mt-3 rounded-lg bg-sky-50 p-3"><p className="font-semibold">필요한 이미지·샘플</p>{plan.image_requests.map((r, i) => <p key={i} className="mt-2">{r}</p>)}<button className="mt-2 text-xs text-violet-700 underline" onClick={() => setText(`이미지 방향에 대한 답변: ${plan.image_requests?.join(" / ")}\n`)}>답변 작성</button></div>}
+          {!!plan.image_requests?.length && <div className="mt-3 rounded-lg bg-sky-50 p-3"><p className="font-semibold">필요한 이미지·샘플</p>{plan.image_requests.map((r, i) => <p key={i} className="mt-2">{r}</p>)}<button className="mt-2 text-xs text-blue-700 underline" onClick={() => setText(`이미지 방향에 대한 답변: ${plan.image_requests?.join(" / ")}\n`)}>답변 작성</button></div>}
           {changed && <details open className="mt-3"><summary className="cursor-pointer font-semibold">적용할 작성안</summary>
             {plan.changes?.map((c, i) => <div key={i} className="mt-2"><p className="font-medium">{c.slide}쪽 · {c.edits.length}개 텍스트 수정</p>{c.edits.map((e, j) => <p key={j} className="mt-1 whitespace-pre-wrap rounded bg-white p-2 text-xs leading-5">{e.text}</p>)}</div>)}
             {plan.additions?.map((a, i) => <p key={i} className="mt-2 text-xs leading-5">+ {a.title} <span className="text-slate-400">({a.template_slide}쪽 디자인)</span><br />{a.brief}</p>)}
@@ -36,7 +36,7 @@ export default function ChatPanel({ project, page, disabled, mutate }: { project
         </article>;
       })}
     </div>
-    <form onSubmit={send} className="space-y-3 border-t border-violet-100 p-4">
+    <form onSubmit={send} className="space-y-3 border-t border-blue-100 p-4">
       <label className="block text-xs font-semibold">작업 범위<select className={input} value={mode} onChange={e => setMode(e.target.value)}><option value="discuss">방향·구성 함께 의논</option><option value="revise">현재 {page}쪽 수정</option><option value="continue">기존 페이지 유지하고 이어 만들기</option><option value="rewrite">잠금 해제한 모든 페이지 재작성</option></select></label>
       {mode === "continue" && <label className="flex items-center gap-3 text-xs">추가 장수<input type="number" min={1} max={10} value={count} onChange={e => setCount(Number(e.target.value))} className={`${input} max-w-20`} /></label>}
       <label className="block text-xs font-semibold">요청·답변<textarea value={text} onChange={e => setText(e.target.value)} rows={4} maxLength={8000} required className={input} placeholder="원하는 내용이나 질문에 대한 답변을 적어 주세요." /></label>

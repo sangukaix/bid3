@@ -1,4 +1,5 @@
 import os
+from io import BytesIO
 import shutil
 import subprocess
 import tempfile
@@ -125,6 +126,37 @@ def create_proposal_preview(proposal, force=False):
 
         shutil.copyfile(temporary_output, output_path)
     return output_path
+
+
+def render_proposal_page(proposal, page_number):
+    """기존 PDF 캐시의 한 페이지만 읽어 PDF 플러그인 없이 표시합니다."""
+    # PDFium의 템플릿 렌더와도 같은 잠금을 사용합니다.
+    with TEMPLATE_PREVIEW_LOCK:
+        preview = create_proposal_preview(proposal)
+        try:
+            document = pdfium.PdfDocument(str(preview))
+        except pdfium.PdfiumError as error:
+            raise ValueError("제안서 PDF를 읽지 못했습니다. 미리보기를 다시 만들어 주세요.") from error
+        try:
+            if not 1 <= page_number <= len(document):
+                raise ValueError("제안서 페이지 번호를 확인해 주세요.")
+            page = document[page_number - 1]
+            try:
+                bitmap = page.render(scale=1.5)
+                try:
+                    image = bitmap.to_pil()
+                    try:
+                        output = BytesIO()
+                        image.save(output, "PNG")
+                        return output.getvalue()
+                    finally:
+                        image.close()
+                finally:
+                    bitmap.close()
+            finally:
+                page.close()
+        finally:
+            document.close()
 
 
 def create_template_slide_previews(template_id, force=False):

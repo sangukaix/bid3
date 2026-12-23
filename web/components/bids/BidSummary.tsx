@@ -1,27 +1,27 @@
 import type { BidSummaryData } from "@/types/bid";
 
 type BidSummaryProps = {
-  summary: BidSummaryData;
+  summary?: BidSummaryData;
 };
 
 export default function BidSummary({ summary }: BidSummaryProps) {
   const summaryItems = [
-    { label: "전체 공고", count: summary.total },
-    { label: "물품", count: summary.goods },
-    { label: "용역", count: summary.services },
-    { label: "공사", count: summary.construction },
+    { label: "전체 공고", count: summary?.total },
+    { label: "물품", count: summary?.goods },
+    { label: "용역", count: summary?.services },
+    { label: "공사", count: summary?.construction },
   ];
 
   return (
-    <section className="overflow-x-auto border-b border-slate-200 bg-slate-50/60" aria-label="입찰공고 요약">
-      <div className="grid min-w-[560px] grid-cols-4 divide-x divide-slate-200">
-        {summaryItems.map((item) => (
-          <div className="flex items-center justify-between gap-3 px-5 py-3.5" key={item.label}>
-            <p className="whitespace-nowrap text-xs font-medium text-slate-500">{item.label}</p>
-            <p className="text-lg font-semibold tabular-nums text-slate-900">{item.count.toLocaleString()}</p>
+    <section aria-label="검색 조건에 해당하는 입찰공고 요약">
+      <dl className="grid grid-cols-2 gap-2.5 sm:grid-cols-4 sm:gap-3">
+        {summaryItems.map((item, index) => (
+          <div className={`rounded-lg border px-3.5 py-3 sm:px-4 ${index === 0 ? "border-blue-900 bg-blue-950 text-white" : "app-panel text-slate-900"}`} key={item.label}>
+            <dt className={`text-xs font-medium ${index === 0 ? "text-blue-100" : "text-slate-600"}`}>{item.label}</dt>
+            <dd className="mt-1 text-xl font-bold tabular-nums sm:text-2xl">{item.count?.toLocaleString("ko-KR") ?? "—"}</dd>
           </div>
         ))}
-      </div>
+      </dl>
     </section>
   );
 }

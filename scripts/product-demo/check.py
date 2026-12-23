@@ -1,5 +1,6 @@
 """Check that the published video still matches its editable source assets."""
 import hashlib
+import argparse
 import json
 from pathlib import Path
 import subprocess
@@ -15,7 +16,13 @@ def digest(path):
 
 
 def main():
-    story = json.loads((ROOT / 'web/features/product-demo/storyboard.json').read_text('utf-8'))
+    global PUBLIC
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument('--public-dir', type=Path, default=PUBLIC)
+    parser.add_argument('--story', type=Path, default=ROOT / 'web/features/product-demo/storyboard.json')
+    args = parser.parse_args()
+    PUBLIC = args.public_dir.resolve()
+    story = json.loads(args.story.read_text('utf-8'))
     build = json.loads((PUBLIC / 'build.json').read_text('utf-8'))
     fingerprint = hashlib.sha256(json.dumps(story, sort_keys=True, ensure_ascii=False).encode('utf-8')).hexdigest()
     assert build['storyboard_sha256'] == fingerprint, 'Storyboard changed; regenerate the video.'

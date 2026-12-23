@@ -14,7 +14,7 @@ export default function ImagePlacement({ project, slide, disabled, mutate }: {
     event.preventDefault();
     await mutate("edit/", "POST", { ...Object.fromEntries(new FormData(event.currentTarget)), action: "image", base_revision: project.current.id, slide: slide!.number });
   }
-  return <details className="mt-5 border-t border-violet-100 pt-4">
+  return <details className="mt-5 border-t border-blue-100 pt-4">
     <summary className="cursor-pointer text-sm font-semibold">업로드한 이미지를 {slide.number}쪽에 배치</summary>
     <form key={slide.number} onSubmit={insert} className="mt-3 space-y-3">
       <label className="block text-xs">이미지 선택<select name="reference" required className={input} defaultValue=""><option value="" disabled>이미지 선택</option>{images.map(image => <option key={image.id} value={image.id}>{image.name}</option>)}</select></label>

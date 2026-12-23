@@ -5,6 +5,7 @@ import { useRouter } from "next/navigation";
 import { useEffect, useState } from "react";
 
 import LoginRequiredNotice from "@/components/auth/LoginRequiredNotice";
+import PageHeader from "@/components/layout/PageHeader";
 import CompanyClaimReviewPanel from "@/components/proposal/CompanyClaimReviewPanel";
 import CompanyMaterialUsagePanel from "@/components/proposal/CompanyMaterialUsagePanel";
 import ProposalOutputReviewPanel from "@/components/proposal/ProposalOutputReviewPanel";
@@ -13,6 +14,7 @@ import ProposalFinalReviewPanel from "@/components/proposal/ProposalFinalReviewP
 import ProposalSubmissionPanel from "@/components/proposal/ProposalSubmissionPanel";
 import ProposalAssistant from "@/components/proposal/ProposalAssistant";
 import ProposalPreviewModal from "@/components/proposal/ProposalPreviewModal";
+import ProposalSlidesPreview from "@/components/proposal/ProposalSlidesPreview";
 import ProjectAnalysisCard from "@/components/proposal/ProjectAnalysisCard";
 import ProjectReferenceDocuments from "@/components/proposal/ProjectReferenceDocuments";
 import QuantitativeProposalPanel from "@/components/proposal/QuantitativeProposalPanel";
@@ -89,6 +91,10 @@ export default function ProposalWorkspace({ bidNtceNo }: { bidNtceNo: string }) 
           { headers: { Authorization: `Token ${token}` } },
         );
 
+        if (proposalResponse.status === 401 || proposalResponse.status === 403) {
+          setNeedsLogin(true);
+          return;
+        }
         if (!proposalResponse.ok) {
           throw new Error("공고 작업 정보를 불러오지 못했습니다.");
         }
@@ -349,7 +355,10 @@ export default function ProposalWorkspace({ bidNtceNo }: { bidNtceNo: string }) 
     }
   }
 
-  if (needsLogin) return <LoginRequiredNotice />;
+  if (needsLogin) return <>
+    <PageHeader title="제안서 제작" />
+    <LoginRequiredNotice message="제안서 작업을 보거나 이어서 편집하려면 로그인해 주세요." />
+  </>;
   if (isLoading) {
     return (
       <p className="py-20 text-center text-sm text-slate-500">
@@ -527,19 +536,14 @@ export default function ProposalWorkspace({ bidNtceNo }: { bidNtceNo: string }) 
                           </button>
                         ))}
                       </aside>
-                      <iframe
-                        className="h-[560px] w-full bg-white"
-                        key={selectedPreviewPage}
-                        src={`${previewUrl}#page=${selectedPreviewPage}&view=FitH&toolbar=0&navpanes=0&scrollbar=1`}
-                        title="제안서 미리보기"
-                      />
+                      <ProposalSlidesPreview bidNtceNo={bidNtceNo} key={previewUrl} onVisiblePageChange={setSelectedPreviewPage} selectedPage={selectedPreviewPage} slideCount={revisionPlan?.output_slide_count ?? 0} />
                     </div>
                   ) : null}
                 </div>
 
                 {previewUrl && (
                   <p className="mt-2 text-xs text-slate-500">
-                    미리보기 화면이 비어 보이면 PDF를 저장해 확인하세요. 최종 확정 전에는 검토용 초안입니다.
+                    전체 슬라이드를 스크롤하거나 왼쪽 번호로 이동할 수 있습니다. 최종 확정 전에는 검토용 초안입니다.
                   </p>
                 )}
 
@@ -636,6 +640,7 @@ export default function ProposalWorkspace({ bidNtceNo }: { bidNtceNo: string }) 
 
       {isPreviewModalOpen && previewUrl && (
         <ProposalPreviewModal
+          bidNtceNo={bidNtceNo}
           onClose={() => setIsPreviewModalOpen(false)}
           previewUrl={previewUrl}
           renderAssistant={(selectedPage) => (

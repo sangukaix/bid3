@@ -10,7 +10,7 @@ export default function ReferencePanel({ project, capabilities, disabled, mutate
   const [kind, setKind] = useState<ReferenceKind>("text");
   return <div className="space-y-5">
     <div><h2 className="font-bold">참고자료</h2><p className="mt-2 text-sm leading-6 text-slate-500">작성 지침, 프로젝트 코드, 웹 문서와 샘플 이미지를 모으세요. 웹·PC 경로는 AI 요청 때 다시 읽고, 요청에 관련된 발췌를 사용합니다.</p></div>
-    <details className="rounded-xl bg-violet-50 p-4">
+    <details className="rounded-xl bg-blue-50 p-4">
       <summary className="cursor-pointer text-sm font-semibold">텍스트·PC 경로로 추가</summary>
       <div className="mt-3 space-y-3">
         <label className="block text-sm">추가 방법<select className={input} value={kind} onChange={e => setKind(e.target.value as ReferenceKind)}><option value="text">직접 입력 / 붙여넣기</option>{capabilities?.local_paths_allowed && <option value="path">서버 PC 파일 / 프로젝트 폴더 경로</option>}</select></label>
