@@ -27,7 +27,12 @@ def task_status(request,bid_ntce_no):
     task=saved.proposal_tasks.order_by('-created_at').first()
     if task:
         recover_dead_task(task)
-    proposal=BidProposal.objects.filter(saved_bid=saved).select_related('saved_bid__bid_notice').first() if not task or task.status not in {'queued','running'} else None
+    if request.query_params.get('summary') == '1':
+        updated_at = BidProposal.objects.filter(saved_bid=saved).values_list('updated_at', flat=True).first()
+        return Response({'task': task_data(task) if task else None, 'proposal_updated_at': updated_at})
+    proposal = None
+    if not task or task.status not in {'queued','running'}:
+        proposal = BidProposal.objects.filter(saved_bid=saved).select_related('saved_bid__bid_notice').first()
     from .views import serialize_bid_proposal
     return Response({'task':task_data(task) if task else None,
                      'proposal':serialize_bid_proposal(proposal) if proposal else None})

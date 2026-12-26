@@ -13,13 +13,13 @@ import ProposalPlanningPanel from "@/components/proposal/ProposalPlanningPanel";
 import ProposalFinalReviewPanel from "@/components/proposal/ProposalFinalReviewPanel";
 import ProposalSubmissionPanel from "@/components/proposal/ProposalSubmissionPanel";
 import ProposalAssistant from "@/components/proposal/ProposalAssistant";
-import ProposalPreviewModal from "@/components/proposal/ProposalPreviewModal";
-import ProposalSlidesPreview from "@/components/proposal/ProposalSlidesPreview";
+import ProposalPreviewModal, { PreviewPdfButton } from "@/components/proposal/ProposalPreviewModal";
+import ProposalSlidesPreview, { ProposalPageList } from "@/components/proposal/ProposalSlidesPreview";
 import ProjectAnalysisCard from "@/components/proposal/ProjectAnalysisCard";
 import ProjectReferenceDocuments from "@/components/proposal/ProjectReferenceDocuments";
 import QuantitativeProposalPanel from "@/components/proposal/QuantitativeProposalPanel";
 import TemplateGallery from "@/components/proposal/TemplateGallery";
-import { API_BASE_URL } from "@/lib/api";
+import { API_BASE_URL, downloadFile } from "@/lib/api";
 import { formatBidAmount } from "@/lib/bidFormat";
 import type {
   BidNotice,
@@ -28,6 +28,23 @@ import type {
   ProposalTemplateOption,
   ProposalTaskData,
 } from "@/types/bid";
+
+function taskInProgress(task: ProposalTaskData | null) {
+  return task?.status === "queued" || task?.status === "running";
+}
+
+async function getProposalTask(bidNtceNo: string, token: string, summary = false): Promise<{
+  task: ProposalTaskData | null;
+  proposal?: BidProposalData | null;
+  proposal_updated_at?: string | null;
+}> {
+  const response = await fetch(
+    `${API_BASE_URL}/api/bids/${bidNtceNo}/proposal/task/${summary ? "?summary=1" : ""}`,
+    { headers: { Authorization: `Token ${token}` } },
+  );
+  if (!response.ok) throw new Error("작업 상태를 읽지 못했습니다. 연결을 확인해 주세요.");
+  return response.json();
+}
 
 export default function ProposalWorkspace({ bidNtceNo }: { bidNtceNo: string }) {
   const router = useRouter();
@@ -44,13 +61,10 @@ export default function ProposalWorkspace({ bidNtceNo }: { bidNtceNo: string }) 
   const [isDownloading, setIsDownloading] = useState(false);
   const [reviewRequested, setIsReviewingOutput] = useState(false);
   const [proposalTask,setProposalTask] = useState<ProposalTaskData | null>(null);
-  const taskActive = proposalTask?.status==="queued" || proposalTask?.status==="running";
+  const taskActive = taskInProgress(proposalTask);
   const isGenerating = generationRequested || (taskActive && proposalTask?.kind==="generate");
   const isReviewingOutput = reviewRequested || (taskActive && proposalTask?.kind==="review");
   const [layoutAcknowledgedFor, setLayoutAcknowledgedFor] = useState("");
-  const [previewUrl, setPreviewUrl] = useState("");
-  const [isPreviewLoading, setIsPreviewLoading] = useState(false);
-  const [previewError, setPreviewError] = useState("");
   const [isPreviewModalOpen, setIsPreviewModalOpen] = useState(false);
   const [selectedPreviewPage, setSelectedPreviewPage] = useState(1);
   const [reviewPage, setReviewPage] = useState<number>();
@@ -100,6 +114,14 @@ export default function ProposalWorkspace({ bidNtceNo }: { bidNtceNo: string }) 
         }
 
         const proposalData = (await proposalResponse.json()) as BidProposalResponse;
+        let taskData = await getProposalTask(bidNtceNo, token, true);
+        // 첫 조회와 작업 상태 확인 사이에 생성·검수가 끝난 경우에만 본문을 다시 받습니다.
+        const changed = taskData.proposal_updated_at !== undefined &&
+          taskData.proposal_updated_at !== (proposalData.proposal?.updated_at ?? null);
+        if (!taskInProgress(taskData.task) && (changed || proposalData.proposal?.status === "generating")) {
+          taskData = await getProposalTask(bidNtceNo, token);
+          if (!taskInProgress(taskData.task)) proposalData.proposal = taskData.proposal ?? null;
+        }
         const availableTemplates = proposalData.templates ?? [];
         const currentProposal =
           proposalData.proposal?.revision_plan.version === "template_generation_v1"
@@ -114,11 +136,8 @@ export default function ProposalWorkspace({ bidNtceNo }: { bidNtceNo: string }) 
 
         setBid(proposalData.item);
         setProposal(currentProposal);
-        const taskResponse=await fetch(`${API_BASE_URL}/api/bids/${bidNtceNo}/proposal/task/`,{headers:{Authorization:`Token ${token}`}});
-        if (taskResponse.ok) {
-          const taskData=await taskResponse.json();setProposalTask(taskData.task);
-          if (taskData.task?.status==="failed") setError(taskData.task.error);
-        }
+        setProposalTask(taskData.task);
+        if (taskData.task?.status === "failed") setError(taskData.task.error);
         setTemplates(availableTemplates);
         setSelectedTemplateId(currentTemplateId);
         setRecommendedTemplateId(proposalData.recommended_template_id ?? "");
@@ -145,12 +164,10 @@ export default function ProposalWorkspace({ bidNtceNo }: { bidNtceNo: string }) 
     if (!token) return;
     let cancelled=false;let inFlight=false;
     async function poll() {
-      if (inFlight) return;
+      if (inFlight || !token) return;
       inFlight=true;
       try {
-        const response=await fetch(`${API_BASE_URL}/api/bids/${bidNtceNo}/proposal/task/`,{headers:{Authorization:`Token ${token}`}});
-        if (!response.ok) throw new Error("작업 상태를 읽지 못했습니다. 연결을 확인해 주세요.");
-        const data=await response.json();
+        const data = await getProposalTask(bidNtceNo, token);
         if (!cancelled) {
           setProposalTask(data.task);
           if (data.proposal) setProposal(data.proposal);
@@ -162,54 +179,6 @@ export default function ProposalWorkspace({ bidNtceNo }: { bidNtceNo: string }) 
     void poll();const timer=window.setInterval(()=>void poll(),3000);
     return ()=>{cancelled=true;window.clearInterval(timer);};
   },[bidNtceNo,taskActive,proposalTask?.id]);
-
-  useEffect(() => {
-    if (!proposal || isGenerating || proposal.status === "generating") {
-      return;
-    }
-
-    const token = localStorage.getItem("auth_token");
-    if (!token) return;
-
-    const previewPath = proposal.preview_url;
-    let objectUrl = "";
-    let cancelled = false;
-
-    async function loadPreview() {
-      setIsPreviewLoading(true);
-      setPreviewError("");
-      try {
-        const response = await fetch(`${API_BASE_URL}${previewPath}`, {
-          headers: { Authorization: `Token ${token}` },
-        });
-        if (!response.ok) {
-          const data = (await response.json().catch(() => ({}))) as {
-            error?: string;
-          };
-          throw new Error(data.error ?? "제안서 미리보기를 만들지 못했습니다.");
-        }
-
-        objectUrl = URL.createObjectURL(await response.blob());
-        if (!cancelled) setPreviewUrl(objectUrl);
-      } catch (requestError) {
-        if (!cancelled) {
-          setPreviewError(
-            requestError instanceof Error
-              ? requestError.message
-              : "제안서 미리보기를 만들지 못했습니다.",
-          );
-        }
-      } finally {
-        if (!cancelled) setIsPreviewLoading(false);
-      }
-    }
-
-    void loadPreview();
-    return () => {
-      cancelled = true;
-      if (objectUrl) URL.revokeObjectURL(objectUrl);
-    };
-  }, [bidNtceNo, isGenerating, proposal]);
 
   async function generateProposal() {
     const token = localStorage.getItem("auth_token");
@@ -225,7 +194,8 @@ export default function ProposalWorkspace({ bidNtceNo }: { bidNtceNo: string }) 
     }
 
     setIsGenerating(true);
-    setPreviewUrl("");
+    setSelectedPreviewPage(1);
+    setReviewPage(undefined);
     setError("");
     try {
       const response = await fetch(`${API_BASE_URL}/api/bids/${bidNtceNo}/proposal/`, {
@@ -284,7 +254,6 @@ export default function ProposalWorkspace({ bidNtceNo }: { bidNtceNo: string }) 
       if (!response.ok || !data.proposal) {
         throw new Error(data.error ?? "제안서를 최종본으로 만들지 못했습니다.");
       }
-      setProposal(data.proposal);
     } catch (requestError) {
       setError(
         requestError instanceof Error
@@ -297,28 +266,17 @@ export default function ProposalWorkspace({ bidNtceNo }: { bidNtceNo: string }) 
   }
 
   async function downloadProposal() {
-    const token = localStorage.getItem("auth_token");
-    if (!token || !proposal) return;
+    if (!proposal || isDownloading) return;
 
     setError("");
     setIsDownloading(true);
     try {
       const pdf = downloadFormat !== "pptx";
       const query = pdf ? `?file_format=pdf&orientation=${downloadFormat}` : "";
-      const response = await fetch(`${API_BASE_URL}${proposal.download_url}${query}`, {
-        headers: { Authorization: `Token ${token}` },
-      });
-      if (!response.ok) {
-        const data = await response.json();
-        throw new Error(data.error ?? "완성된 제안서를 내려받지 못했습니다.");
-      }
-
-      const url = URL.createObjectURL(await response.blob());
-      const link = document.createElement("a");
-      link.href = url;
-      link.download = `bid3-proposal-${bidNtceNo}${pdf ? `-A4-${downloadFormat}.pdf` : ".pptx"}`;
-      link.click();
-      window.setTimeout(() => URL.revokeObjectURL(url), 1000);
+      await downloadFile(
+        `${proposal.download_url}${query}`,
+        `bid3-proposal-${bidNtceNo}${pdf ? `-A4-${downloadFormat}.pdf` : ".pptx"}`,
+      );
     } catch (error) {
       setError(error instanceof Error ? error.message : "제안서 다운로드 중 연결이 끊겼습니다.");
     } finally {
@@ -366,11 +324,17 @@ export default function ProposalWorkspace({ bidNtceNo }: { bidNtceNo: string }) 
       </p>
     );
   }
-  if (!bid) {
-    return <p className="rounded-md bg-red-50 p-5 text-sm text-red-600">{error}</p>;
-  }
+  if (!bid) return (
+    <div className="rounded-md bg-red-50 p-5 text-sm text-red-600">
+      <p role="alert">{error}</p>
+      <button type="button" className="mt-2 font-semibold underline" onClick={() => window.location.reload()}>다시 불러오기</button>
+    </div>
+  );
 
   const revisionPlan = proposal?.revision_plan;
+  const previewVersion = proposal ? `${proposal.id}:${proposal.updated_at}` : "";
+  const pageCount = Math.max(revisionPlan?.output_slide_count ?? 0, 1);
+  const activePage = Math.min(selectedPreviewPage, pageCount);
   const canGenerate = templates.some(
     (item) => item.id === selectedTemplateId && item.available,
   ) && !isGenerating && !isReviewingOutput && !isFinalizing;
@@ -476,7 +440,7 @@ export default function ProposalWorkspace({ bidNtceNo }: { bidNtceNo: string }) 
               </div>
             )}
 
-            {proposal && !isGenerating && (
+            {proposal && !isGenerating && proposal.status !== "generating" && (
               <div className="mt-5 border-t border-slate-200 pt-5">
                 <div className="flex flex-wrap items-center justify-between gap-3">
                   <div>
@@ -485,67 +449,28 @@ export default function ProposalWorkspace({ bidNtceNo }: { bidNtceNo: string }) 
                       생성본 {revisionPlan?.output_slide_count ?? 0}쪽
                     </p>
                   </div>
-                  {previewUrl && (
-                    <div className="flex flex-wrap items-center gap-2">
-                      <a
-                        className="rounded-md border border-slate-300 bg-white px-3 py-2 text-sm font-semibold text-slate-700 hover:border-blue-300 hover:bg-blue-50 hover:text-blue-700"
-                        download="bid3-preview.pdf"
-                        href={previewUrl}
-                      >
-                        미리보기 PDF 저장
-                      </a>
-                      <button
-                        className="cursor-pointer rounded-md border border-slate-300 bg-white px-3 py-2 text-sm font-semibold text-slate-700 hover:border-blue-300 hover:bg-blue-50 hover:text-blue-700"
-                        onClick={() => setIsPreviewModalOpen(true)}
-                        type="button"
-                      >
-                        전체 화면
-                      </button>
-                    </div>
-                  )}
+                  <div className="flex flex-wrap items-center gap-2">
+                    <PreviewPdfButton key={previewVersion} path={proposal.preview_url} />
+                    <button
+                      className="cursor-pointer rounded-md border border-slate-300 bg-white px-3 py-2 text-sm font-semibold text-slate-700 hover:border-blue-300 hover:bg-blue-50 hover:text-blue-700"
+                      onClick={() => setIsPreviewModalOpen(true)}
+                      type="button"
+                    >
+                      전체 화면
+                    </button>
+                  </div>
                 </div>
 
-                <div className="mt-4 min-h-[560px] overflow-hidden rounded-md border border-slate-200 bg-slate-100">
-                  {isPreviewLoading ? (
-                    <div className="flex h-[560px] items-center justify-center text-sm text-slate-500">
-                      미리보기를 준비하는 중입니다.
-                    </div>
-                  ) : previewError ? (
-                    <div className="flex h-[560px] items-center justify-center px-6 text-center text-sm text-red-600">
-                      {previewError}
-                    </div>
-                  ) : previewUrl ? (
-                    <div className="grid h-[560px] grid-cols-[48px_minmax(0,1fr)] bg-white">
-                      <aside className="overflow-y-auto border-r border-slate-200 bg-slate-50 py-2">
-                        {Array.from(
-                          { length: revisionPlan?.output_slide_count ?? 0 },
-                          (_, index) => index + 1,
-                        ).map((page) => (
-                          <button
-                            aria-label={`${page}페이지 보기`}
-                            className={`mx-auto mb-1 flex h-8 w-8 cursor-pointer items-center justify-center rounded text-xs ${
-                              selectedPreviewPage === page
-                                ? "bg-blue-600 font-semibold text-white"
-                                : "text-slate-500 hover:bg-slate-200"
-                            }`}
-                            key={page}
-                            onClick={() => setSelectedPreviewPage(page)}
-                            type="button"
-                          >
-                            {page}
-                          </button>
-                        ))}
-                      </aside>
-                      <ProposalSlidesPreview bidNtceNo={bidNtceNo} key={previewUrl} onVisiblePageChange={setSelectedPreviewPage} selectedPage={selectedPreviewPage} slideCount={revisionPlan?.output_slide_count ?? 0} />
-                    </div>
-                  ) : null}
+                <div className="mt-4 grid h-[560px] grid-cols-[48px_minmax(0,1fr)] overflow-hidden rounded-md border border-slate-200 bg-white">
+                  <aside className="overflow-y-auto border-r border-slate-200 bg-slate-50 py-2">
+                    <ProposalPageList pageCount={pageCount} selectedPage={activePage} onSelect={setSelectedPreviewPage} />
+                  </aside>
+                  <ProposalSlidesPreview bidNtceNo={bidNtceNo} key={previewVersion} onVisiblePageChange={setSelectedPreviewPage} selectedPage={activePage} slideCount={pageCount} />
                 </div>
 
-                {previewUrl && (
-                  <p className="mt-2 text-xs text-slate-500">
-                    전체 슬라이드를 스크롤하거나 왼쪽 번호로 이동할 수 있습니다. 최종 확정 전에는 검토용 초안입니다.
-                  </p>
-                )}
+                <p className="mt-2 text-xs text-slate-500">
+                  전체 슬라이드를 스크롤하거나 왼쪽 번호로 이동할 수 있습니다. 최종 확정 전에는 검토용 초안입니다.
+                </p>
 
                 <ProposalSubmissionPanel bidNtceNo={bidNtceNo} proposalUpdatedAt={proposal.updated_at}
                   busy={isGenerating || isReviewingOutput || isFinalizing} />
@@ -595,7 +520,7 @@ export default function ProposalWorkspace({ bidNtceNo }: { bidNtceNo: string }) 
                   {proposal.status === "draft" ? (
                     <button
                       className="cursor-pointer rounded-md bg-blue-600 px-5 py-2.5 text-sm font-semibold text-white hover:bg-blue-700 disabled:cursor-not-allowed disabled:bg-slate-300"
-                      disabled={isFinalizing || isPreviewLoading || isReviewingOutput}
+                      disabled={isFinalizing || isReviewingOutput}
                       onClick={() => void finalizeProposal()}
                       type="button"
                     >
@@ -638,11 +563,13 @@ export default function ProposalWorkspace({ bidNtceNo }: { bidNtceNo: string }) 
 
       <QuantitativeProposalPanel bidNtceNo={bidNtceNo} />
 
-      {isPreviewModalOpen && previewUrl && (
+      {isPreviewModalOpen && proposal && (
         <ProposalPreviewModal
           bidNtceNo={bidNtceNo}
-          onClose={() => setIsPreviewModalOpen(false)}
-          previewUrl={previewUrl}
+          onClose={(page) => { setSelectedPreviewPage(page); setIsPreviewModalOpen(false); }}
+          initialPage={activePage}
+          previewPath={proposal.preview_url}
+          previewVersion={previewVersion}
           renderAssistant={(selectedPage) => (
             <ProposalAssistant
               bidNtceNo={bidNtceNo}
@@ -653,7 +580,7 @@ export default function ProposalWorkspace({ bidNtceNo }: { bidNtceNo: string }) 
               selectedSlide={selectedPage}
             />
           )}
-          slideCount={revisionPlan?.output_slide_count ?? 0}
+          slideCount={pageCount}
         />
       )}
     </section>

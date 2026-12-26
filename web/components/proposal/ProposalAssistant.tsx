@@ -41,6 +41,7 @@ export default function ProposalAssistant({
           bidTitle={bidTitle}
           embedded
           onProposalUpdated={onUpdated}
+          revisionDisabled={disabled || !proposal}
           selectedSlide={selectedSlide}
           showHeader={false}
         />

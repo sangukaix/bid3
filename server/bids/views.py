@@ -10,7 +10,7 @@ from django.core.files.base import ContentFile
 from django.core.management import call_command
 from django.core.paginator import EmptyPage, Paginator
 from django.db import OperationalError
-from django.db.models import Count, F, Max, Q
+from django.db.models import Count, Exists, F, Max, OuterRef, Q
 from django.http import FileResponse, JsonResponse
 from django.utils import timezone
 from rest_framework import status
@@ -24,7 +24,7 @@ from .models import BidAnalysis, BidChatMessage, BidNotice, BidProposal, BidQuan
 from .serializers import CompanyDocumentSerializer, CompanyProfileSerializer, LoginSerializer, ProjectReferenceDocumentSerializer, SignupSerializer
 from .services.business_registration import extract_business_registration
 from .services.proposal_template_recommendation import recommend_proposal_template
-from .services.recommendation import get_profile_keywords
+from .services.recommendation import PREFERRED_BID_TYPE_MAP, REGION_ALIASES, get_profile_keywords, open_notices
 from .public_auth_throttles import PublicLoginGlobalThrottle, PublicLoginThrottle, PublicSignupThrottle
 
 
@@ -46,11 +46,6 @@ PROPOSAL_REVISION_HINTS = (
     "만들어",
     "반영해",
 )
-PREFERRED_BID_TYPE_MAP = {
-    "service": "용역",
-    "goods": "물품",
-    "construction": "공사",
-}
 BUSINESS_TYPES = {"물품", "용역", "공사"}
 DEADLINE_STATUSES = {
     BidNotice.DeadlineStatus.ACTIVE,
@@ -95,14 +90,6 @@ DEADLINE_DAYS = {0, 3, 7, 30}
 DEADLINE_SORTS = {"asc", "desc"}
 NOTICE_SORTS = {"asc", "desc"}
 CONTRACT_METHODS = {"제한경쟁", "수의계약", "일반경쟁"}
-REGION_ALIASES = {
-    "충북": ("충북", "충청북도"),
-    "충남": ("충남", "충청남도"),
-    "전북": ("전북", "전라북도"),
-    "전남": ("전남", "전라남도"),
-    "경북": ("경북", "경상북도"),
-    "경남": ("경남", "경상남도"),
-}
 
 
 def build_region_condition(regions):
@@ -138,6 +125,7 @@ def login(request):
                     "id": user.id,
                     "username": user.username,
                     "email": user.email,
+                    "is_staff": user.is_staff,
                 },
             }
         )
@@ -359,11 +347,12 @@ def get_last_updated_at():
 @api_view(["POST"])
 @permission_classes([IsAuthenticated])
 def sync_bid_notices(request):
-    """나라장터 최근 30일 공고를 즉시 다시 수집합니다."""
+    """나라장터 공고를 갱신합니다. 임시 시연에서는 최근 이틀만 가져옵니다."""
     command_output = StringIO()  # 관리 명령의 긴 터미널 출력을 API 응답에서 숨김
+    days = 2 if settings.BID3_DEMO_DATA_ROOT else 30
 
     try:
-        call_command("sync_bids", stdout=command_output)
+        call_command("sync_bids", days=days, stdout=command_output)
     except Exception:
         return Response(
             {"error": "나라장터 공고 업데이트에 실패했습니다."},
@@ -381,8 +370,11 @@ def sync_bid_notices(request):
 
 def serialize_notice(notice, match_reasons=None):
     item = dict(notice.raw_data or {})
-    item["deadlineStatus"] = notice.deadline_status
-    item["isActive"] = notice.is_active
+    expired = notice.deadline_status == BidNotice.DeadlineStatus.EXPIRED or (
+        notice.close_at is not None and notice.close_at <= timezone.now()
+    )
+    item["deadlineStatus"] = BidNotice.DeadlineStatus.EXPIRED if expired else notice.deadline_status
+    item["isActive"] = notice.is_active and not expired
     item["regionLimit"] = notice.region_limit
     item["allowedRegion"] = notice.allowed_region or "전국"
     item["bidNtceUrl"] = item.get("bidNtceUrl") or notice.source_url
@@ -409,14 +401,25 @@ def is_current_proposal(proposal):
     )
 
 
-def serialize_saved_bid(saved_bid):
-    item = serialize_notice(saved_bid.bid_notice)  # 연결된 입찰공고를 JSON 형태로 변환
-    item["savedAt"] = saved_bid.created_at
-    item["hasChat"] = bool(saved_bid.chat_messages.all())
-    item["hasAnalysis"] = hasattr(saved_bid, "analysis")
-    item["hasProposal"] = is_current_proposal(
-        getattr(saved_bid, "proposal", None)
+def saved_bid_summaries(user_id):
+    """목록에는 채팅 본문이나 전체 보고서·PPT 검수 JSON이 필요하지 않습니다."""
+    return SavedBid.objects.filter(user_id=user_id).select_related("bid_notice").annotate(
+        has_chat=Exists(BidChatMessage.objects.filter(saved_bid=OuterRef("pk"), is_deleted=False)),
+        has_analysis=Exists(BidAnalysis.objects.filter(saved_bid=OuterRef("pk"))),
+        has_proposal=Exists(BidProposal.objects.filter(
+            saved_bid=OuterRef("pk"), revision_plan__version=CURRENT_PROPOSAL_VERSION,
+        )),
     )
+
+
+def serialize_saved_bid(saved_bid):
+    if not hasattr(saved_bid, "has_chat"):
+        saved_bid = saved_bid_summaries(saved_bid.user_id).get(pk=saved_bid.pk)
+    item = serialize_notice(saved_bid.bid_notice)
+    item["savedAt"] = saved_bid.created_at
+    item["hasChat"] = saved_bid.has_chat
+    item["hasAnalysis"] = saved_bid.has_analysis
+    item["hasProposal"] = saved_bid.has_proposal
     project_exists = bool(saved_bid.proposal_started_at or item["hasProposal"])
     item["hasProposalProject"] = bool(
         project_exists and saved_bid.proposal_trashed_at is None
@@ -450,7 +453,7 @@ def stored_recommendation_list(request):
         bid_notice__deadline_status=BidNotice.DeadlineStatus.EXPIRED,
     ).filter(
         Q(bid_notice__close_at__isnull=True)
-        | Q(bid_notice__close_at__gte=timezone.now())
+        | Q(bid_notice__close_at__gt=timezone.now())
     ).select_related("bid_notice").order_by(
         "-match_score",
         "-title_match_count",
@@ -475,15 +478,8 @@ def stored_recommendation_list(request):
 @permission_classes([IsAuthenticated])
 def saved_bid_list(request):
     if request.method == "GET":
-        saved_bids = SavedBid.objects.filter(user=request.user).select_related(
-            "bid_notice", "analysis", "proposal"
-        ).prefetch_related("chat_messages")  # 사용 여부까지 한 번에 조회
-        return Response(
-            {
-                "count": saved_bids.count(),
-                "items": [serialize_saved_bid(saved_bid) for saved_bid in saved_bids],
-            }
-        )
+        items = [serialize_saved_bid(bid) for bid in saved_bid_summaries(request.user.pk)]
+        return Response({"count": len(items), "items": items})
 
     bid_ntce_no = str(request.data.get("bid_ntce_no", "")).strip()
     if not bid_ntce_no:
@@ -493,10 +489,7 @@ def saved_bid_list(request):
         )
 
     notice = (
-        BidNotice.objects.filter(
-            bid_ntce_no=bid_ntce_no,
-            is_active=True,
-        )
+        open_notices().filter(bid_ntce_no=bid_ntce_no)
         .order_by("-bid_ntce_ord")
         .first()
     )  # 공고번호와 일치하는 최신 활성 공고 조회
@@ -598,21 +591,9 @@ def start_bid_proposal_project(request, bid_ntce_no):
 def proposal_trash_list(request):
     """삭제 대신 보관 중인 제안서 프로젝트를 조회합니다."""
 
-    saved_bids = (
-        SavedBid.objects.filter(
-            user=request.user,
-            proposal_trashed_at__isnull=False,
-        )
-        .select_related("bid_notice", "analysis", "proposal")
-        .prefetch_related("chat_messages")
-        .order_by("-proposal_trashed_at")
-    )
-    return Response(
-        {
-            "count": saved_bids.count(),
-            "items": [serialize_saved_bid(saved_bid) for saved_bid in saved_bids],
-        }
-    )
+    saved_bids = saved_bid_summaries(request.user.pk).filter(proposal_trashed_at__isnull=False)
+    items = [serialize_saved_bid(bid) for bid in saved_bids]
+    return Response({"count": len(items), "items": items})
 
 
 @api_view(["POST"])
@@ -654,12 +635,15 @@ def permanently_delete_bid_proposal_project(request, bid_ntce_no):
             status=status.HTTP_404_NOT_FOUND,
         )
 
+    if saved_bid.proposal_tasks.filter(status__in=["queued", "running"]).exists():
+        return Response({"error": "진행 중인 작업이 끝난 뒤 삭제해 주세요."}, status=409)
     for document in saved_bid.reference_documents.all():
         document.delete()
     BidProposal.objects.filter(saved_bid=saved_bid).delete()
     BidAnalysis.objects.filter(saved_bid=saved_bid).delete()
     BidQuantitativeProposal.objects.filter(saved_bid=saved_bid).delete()
     saved_bid.chat_messages.all().delete()
+    saved_bid.proposal_tasks.all().delete()
     saved_bid.proposal_started_at = None
     saved_bid.proposal_trashed_at = None
     saved_bid.save(
@@ -804,7 +788,7 @@ def recommended_bid_list(request):
             | Q(demand_organization__icontains=keyword)
         )  # 공고명, 업종, 기관 중 한 곳이라도 키워드가 포함되면 추천
 
-    notices = BidNotice.objects.filter(is_active=True).filter(keyword_condition)
+    notices = open_notices().filter(keyword_condition)
     preferred_business_type = (
         PREFERRED_BID_TYPE_MAP.get(profile.preferred_bid_type)
         if profile
@@ -950,7 +934,7 @@ def bid_list(request):
     if notice_sort and notice_sort not in NOTICE_SORTS:
         return JsonResponse({"error": "notice_sort is not valid."}, status=400)
 
-    notices = BidNotice.objects.filter(is_active=True)
+    notices = open_notices()
 
     try:
         notices = filter_notices(notices, request)
@@ -974,6 +958,7 @@ def bid_list(request):
     else:
         notices = notices.order_by("-notice_date", "-id")
     paginator = Paginator(notices, page_size)
+    paginator.count = summary["total"]  # 필터 전체를 다시 세지 않습니다.
 
     try:
         page = paginator.page(page_number)
@@ -995,10 +980,7 @@ def bid_list(request):
 
 def bid_detail(request, bid_ntce_no):  # URL로 받은 공고번호의 상세정보를 조회
     notice = (
-        BidNotice.objects.filter(
-            bid_ntce_no=bid_ntce_no,
-            is_active=True,
-        )
+        open_notices().filter(bid_ntce_no=bid_ntce_no)
         .order_by("-bid_ntce_ord")
         .first()
     )  # 같은 공고번호가 여러 차수면 가장 최신 활성 공고 한 건 선택
@@ -1056,21 +1038,16 @@ def detect_assistant_intent(message, has_proposal, requested_intent="auto"):
 @permission_classes([IsAuthenticated])
 def bid_chat(request, bid_ntce_no):
     """공고 질문과 제안서 수정 요청을 하나의 대화 기록으로 관리합니다."""
-    notice = (
-        BidNotice.objects.filter(bid_ntce_no=bid_ntce_no, is_active=True)
-        .order_by("-bid_ntce_ord")
-        .first()
-    )
-    if notice is None:
-        return Response(
-            {"error": "입찰공고를 찾을 수 없습니다."},
-            status=status.HTTP_404_NOT_FOUND,
-        )
-
-    saved_bid, _ = SavedBid.objects.get_or_create(
-        user=request.user,
-        bid_notice=notice,
-    )  # 채팅 기록을 회원과 공고별로 저장할 기준
+    # 저장한 공고는 마감·정정 뒤에도 기존 프로젝트의 대화를 유지합니다.
+    saved_bid = SavedBid.objects.filter(
+        user=request.user, bid_notice__bid_ntce_no=bid_ntce_no,
+    ).first()
+    if saved_bid is None:
+        notice = open_notices().filter(bid_ntce_no=bid_ntce_no).order_by("-bid_ntce_ord").first()
+        if notice is None:
+            return Response({"error": "입찰공고를 찾을 수 없습니다."}, status=status.HTTP_404_NOT_FOUND)
+        if request.method == "GET":
+            return Response({"messages": [], "pendingRevisionCount": 0})
 
     if request.method == "GET":
         return Response(
@@ -1226,6 +1203,8 @@ def bid_chat(request, bid_ntce_no):
             status=status.HTTP_500_INTERNAL_SERVER_ERROR,
         )
 
+    if saved_bid is None:
+        saved_bid, _ = SavedBid.objects.get_or_create(user=request.user, bid_notice=notice)
     user_message = BidChatMessage.objects.create(
         saved_bid=saved_bid,
         role=BidChatMessage.Role.USER,
@@ -1617,9 +1596,7 @@ def bid_proposal(request, bid_ntce_no):
             status=status.HTTP_409_CONFLICT,
         )
 
-    existing_proposal = BidProposal.objects.filter(saved_bid=saved_bid).select_related(
-        "saved_bid__bid_notice",
-    ).first()
+    existing_proposal = getattr(saved_bid, "proposal", None)
 
     if request.method == "GET":
         current_proposal = (
@@ -1660,7 +1637,7 @@ def bid_proposal(request, bid_ntce_no):
     if is_current_revision and not regenerate:
         return Response(
             {"proposal": serialize_bid_proposal(existing_proposal)}
-        )  # 이미 만든 결과를 재사용해 중복 OpenAI 비용 방지
+        )  # 이미 만든 결과를 재사용해 중복 생성 방지
 
     generation_mode = request.data.get("generation_mode", "default_template")
     if generation_mode != "default_template":

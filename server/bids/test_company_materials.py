@@ -249,7 +249,12 @@ class CompanyMaterialTests(TestCase):
         self.assertLessEqual(shape.top.pt+shape.height.pt,y+h+.1)
         self.assertEqual(shape.crop_left+shape.crop_right+shape.crop_top+shape.crop_bottom,0)
         self.assertEqual(sha256(shape.image.blob).hexdigest(),usage['used_assets'][0]['image_sha256'])
-        self.assertIn('source_sha256',prs.slides[number-1].notes_slide.notes_text_frame.text)
+        notes=prs.slides[number-1].notes_slide.notes_text_frame.text
+        self.assertIn(image['source_sha256'],notes)
+        self.assertIn(image['id'],notes)
+        self.assertNotIn('source_text',notes)
+        self.assertNotIn('원본 설계',notes)
+        self.assertNotIn(self.document.original_name,notes)
         plan={'company_material_usage':usage};refresh_material_usage(result['file_bytes'],plan)
         self.assertTrue(plan['company_material_usage']['used_assets'][0]['image_matches_source'])
         preflight=submission_report(result['file_bytes'],plan,'')

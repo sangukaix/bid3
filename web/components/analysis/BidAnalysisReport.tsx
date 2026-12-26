@@ -5,7 +5,7 @@ import { useEffect, useState } from "react";
 
 import LoginRequiredNotice from "@/components/auth/LoginRequiredNotice";
 import BidDetailModal from "@/components/bids/BidDetailModal";
-import { API_BASE_URL } from "@/lib/api";
+import { API_BASE_URL, downloadFile } from "@/lib/api";
 import type { BidNotice } from "@/types/bid";
 
 type EvaluationItem = {
@@ -156,22 +156,12 @@ export default function BidAnalysisReport({
   }
 
   async function downloadPdf() {
-    const token = localStorage.getItem("auth_token");
-    if (!token) return;
-    const response = await fetch(`${API_BASE_URL}/api/bids/${bidNtceNo}/analysis/pdf/`, {
-      headers: { Authorization: `Token ${token}` },
-    });
-    if (!response.ok) {
-      setError("PDF를 만들지 못했습니다.");
-      return;
+    setError("");
+    try {
+      await downloadFile(`/api/bids/${bidNtceNo}/analysis/pdf/`, `bid-analysis-${bidNtceNo}.pdf`);
+    } catch (error) {
+      setError(error instanceof Error ? error.message : "분석 PDF를 내려받지 못했습니다.");
     }
-
-    const url = URL.createObjectURL(await response.blob());
-    const link = document.createElement("a");
-    link.href = url;
-    link.download = `bid-analysis-${bidNtceNo}.pdf`;
-    link.click();
-    URL.revokeObjectURL(url);
   }
 
   if (needsLogin) return <LoginRequiredNotice message="공고 분석을 실행하거나 내 분석 결과를 보려면 로그인해 주세요." />;

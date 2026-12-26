@@ -8,7 +8,6 @@ import subprocess
 from tempfile import NamedTemporaryFile
 from zipfile import BadZipFile
 
-from django.conf import settings
 from PIL import Image
 from pptx import Presentation
 from pptx.dml.color import RGBColor
@@ -135,7 +134,7 @@ def collect_company_materials(user):
         try:
             path = Path(document.file.path)
             digest = sha256(path.read_bytes()).hexdigest()
-            directory = Path(settings.MEDIA_ROOT)/'company_materials'/f'user_{user.pk}'/f'document_{document.pk}'/digest/VERSION
+            directory = document.material_directory/digest/VERSION
             directory.mkdir(parents=True, exist_ok=True)
             cache = directory/'catalog.json'
             entry=None
@@ -356,9 +355,10 @@ def apply_company_materials(file_result, materials, placements, user):
             picture.name=f"bid3-company-material-{asset['id']}"
             # Captions remain native text. The source visual is intentionally a
             # flattened excerpt, preserving original infographic relationships.
+            # A downloadable deck must not carry the source page transcript in hidden notes.
             slide.notes_slide.notes_text_frame.text += '\n\n회사 원문 시각 자료: '+json.dumps({
-                'asset_id':asset['id'],'file_name':asset['file_name'],'source_page':asset['page'],
-                'source_sha256':asset['source_sha256'],'source_text':asset['text'],
+                'asset_id':asset['id'],'source_page':asset['page'],
+                'source_sha256':asset['source_sha256'],
                 'notice':NOTICE},ensure_ascii=False)
             used.append({'asset_id':asset['id'],'document_id':asset['document_id'],
                 'file_name':asset['file_name'],'source_page':asset['page'],'output_slide_number':number,

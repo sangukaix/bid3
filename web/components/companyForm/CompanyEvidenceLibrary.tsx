@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useRef, useState } from "react";
-import { API_BASE_URL } from "@/lib/api";
+import { API_BASE_URL, downloadFile } from "@/lib/api";
 import type { CompanyDocumentData, CompanyEvidenceItem } from "@/types/company";
 
 const statuses = {pending:"검토 대기", approved:"검토 완료", excluded:"사용 제외", expired:"유효기간 만료", changed:"원문·항목 재확인"};
@@ -102,14 +102,7 @@ export default function CompanyEvidenceLibrary({documents}:{documents:CompanyDoc
 
   async function download(item:CompanyEvidenceItem) {
     try {
-      const token = localStorage.getItem("auth_token");
-      if (!token) throw new Error("로그인 후 원문을 확인해 주세요.");
-      const response = await fetch(`${API_BASE_URL}/api/company-documents/${item.source_document_id}/download/`,
-        {headers:{Authorization:`Token ${token}`}});
-      if (!response.ok) throw new Error("원문을 내려받지 못했습니다.");
-      const url = URL.createObjectURL(await response.blob());
-      const link = document.createElement('a');link.href=url;link.download=item.source_name;link.click();
-      setTimeout(()=>URL.revokeObjectURL(url),1000);
+      await downloadFile(`/api/company-documents/${item.source_document_id}/download/`, item.source_name);
     } catch (error) {setMessage(error instanceof Error ? error.message : "원문을 확인하지 못했습니다.");}
   }
 

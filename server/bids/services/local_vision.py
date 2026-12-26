@@ -2,11 +2,10 @@
 import base64
 from io import BytesIO
 import os
-import requests
 from PIL import Image, ImageOps
 import pypdfium2 as pdfium
 from langchain_core.messages import HumanMessage, SystemMessage
-from .llm import LOCAL_MODEL_LOCK, build_text_model, ollama_schema
+from .llm import build_text_model, ollama_chat, ollama_schema
 
 
 def _image_bytes(image):
@@ -70,12 +69,7 @@ def extract_local_registration(content, content_type, schema, instructions):
             "keep_alive": os.getenv("LOCAL_LLM_KEEP_ALIVE", "0"),
             "options": {"temperature": 0, "num_ctx": 8192, "num_predict": 768},
         }
-        with LOCAL_MODEL_LOCK:
-            response = requests.post(
-                os.getenv("OLLAMA_BASE_URL", "http://127.0.0.1:11434").rstrip("/") + "/api/chat",
-                json=payload, timeout=(10, float(os.getenv("LOCAL_VISION_TIMEOUT", "300"))))
-        response.raise_for_status()
-        data = response.json()
+        data = ollama_chat(payload, float(os.getenv("LOCAL_VISION_TIMEOUT", "300")))
         if data.get("done_reason") == "length":
             raise ValueError("사업자등록증 추출 출력이 잘렸습니다.")
         results.append(schema.model_validate_json(data["message"]["content"]).model_dump())

@@ -93,7 +93,7 @@ export default function MainPage() {
                     src={image}
                     alt={imageAlt}
                     fill
-                    sizes="(max-width: 720px) 91vw, (max-width: 1160px) 44vw, 480px"
+                    unoptimized
                   />
                 </div>
               </div>

@@ -4,7 +4,7 @@ from tempfile import TemporaryDirectory
 from unittest.mock import patch, MagicMock
 
 from django.conf import settings
-from django.db import OperationalError
+from django.db import OperationalError, transaction
 from django.contrib.auth import get_user_model
 from django.core.files.uploadedfile import SimpleUploadedFile
 from django.test import TestCase, SimpleTestCase, override_settings
@@ -153,6 +153,50 @@ class StudioTests(TestCase):
         for path in ['',f'revisions/{self.project.current_id}/download/',f'revisions/{self.project.current_id}/pages/1/','handoff/']:
             self.assertEqual(self.client.get(self.root+path).status_code,404)
         self.assertEqual(self.client.post('/api/presentation-studio/templates/',{'project':str(self.project.pk),'name':'private'},format='json').status_code,404)
+
+    def test_reference_cleanup_follows_commit_and_keeps_current_deck(self):
+        result=self.client.post(self.root+'references/',{'file':SimpleUploadedFile('sample.txt',b'reference')},format='multipart')
+        self.assertEqual(result.status_code,201)
+        reference=self.project.references.get()
+        path=Path(reference.file.path)
+        endpoint=self.root+f'references/{reference.pk}/'
+        self.client.force_authenticate(self.other)
+        self.assertEqual(self.client.delete(endpoint).status_code,404)
+        self.client.force_authenticate(self.owner)
+        with self.captureOnCommitCallbacks(execute=True):
+            with transaction.atomic():
+                self.assertEqual(self.client.delete(endpoint).status_code,200)
+                transaction.set_rollback(True)
+        self.assertTrue(path.exists())
+        with self.captureOnCommitCallbacks(execute=True):
+            self.assertEqual(self.client.delete(endpoint).status_code,200)
+            self.assertTrue(path.exists())
+        self.assertFalse(path.exists())
+        self.assertTrue(Path(self.project.current.file.path).exists())
+
+    def test_reference_cleanup_never_removes_local_source_or_foreign_storage_path(self):
+        local=Path(self.tmp.name)/'source.txt'
+        local.write_text('source')
+        self.project.references.create(kind='path',name=local.name,locator=str(local))
+        self.project.references.create(kind='upload',name=local.name,file=local.name)
+        with self.captureOnCommitCallbacks(execute=True):
+            self.project.references.all().delete()
+        self.assertTrue(local.exists())
+
+    def test_public_handoff_uses_download_name_and_hides_server_paths(self):
+        reference=self.project.references.create(kind='upload',name='sample.txt',file=SimpleUploadedFile('sample.txt',b'data'))
+        self.project.references.create(kind='path',name='source.py',locator=str(Path(self.tmp.name)/'source.py'))
+        self.project.references.create(kind='url',name='example',locator='https://example.org/')
+        with self.settings(BID3_PUBLIC_WEB=True):
+            text=self.client.get(self.root+'handoff/').content.decode()
+        self.assertNotIn(self.tmp.name,text)
+        self.assertIn('학원 프로젝트-v1.pptx',text)
+        self.assertIn('sample.txt',text)
+        self.assertIn('https://example.org/',text)
+        with self.settings(BID3_PUBLIC_WEB=False):
+            local=self.client.get(self.root+'handoff/').content.decode()
+        self.assertIn(self.project.current.file.path,local)
+        self.assertIn(reference.file.path,local)
 
     def test_parallel_preview_sqlite_lock_returns_pending(self):
         with patch('presentation_studio.views.enqueue', side_effect=OperationalError('database is locked')):

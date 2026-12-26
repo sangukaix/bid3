@@ -8,7 +8,15 @@ export default function AdminEntry() {
  useEffect(()=>{
   let cancelled=false;
   const token=localStorage.getItem("auth_token");
-  if(!token){const timer=window.setTimeout(()=>setAllowed(false),0);return()=>window.clearTimeout(timer);}
+  // 로그인 응답은 메뉴 표시용입니다. 실제 권한은 각 관리자 API가 검증합니다.
+  let staff: boolean | undefined;
+  try { staff=JSON.parse(localStorage.getItem("auth_user") ?? "null")?.is_staff; }
+  catch { staff=undefined; }
+  if(!token || typeof staff==="boolean"){
+   const timer=window.setTimeout(()=>setAllowed(Boolean(token) && staff===true),0);
+   return()=>window.clearTimeout(timer);
+  }
+  // 이전 버전으로 로그인한 세션은 기존 권한 조회를 유지합니다.
   fetch(API_BASE_URL+"/api/maintenance/routing/",{headers:{Authorization:"Token "+token}})
    .then(r=>{if(!cancelled)setAllowed(r.ok);}).catch(()=>{if(!cancelled)setAllowed(false);});
   return ()=>{cancelled=true;};

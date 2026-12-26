@@ -21,6 +21,13 @@ REGION_ALIASES = {
 }
 
 
+def open_notices():
+    """공고 수집 사이에도 마감 시각이 지난 공고는 신규 후보에서 제외합니다."""
+    return BidNotice.objects.filter(is_active=True).exclude(
+        deadline_status=BidNotice.DeadlineStatus.EXPIRED,
+    ).filter(Q(close_at__isnull=True) | Q(close_at__gt=timezone.now()))
+
+
 def parse_conditions(value):
     return [item.strip() for item in value.split(",") if item.strip()]
 
@@ -42,7 +49,7 @@ def delete_expired_recommendations(user):
     deleted_count, _ = RecommendedBid.objects.filter(user=user).filter(
         Q(bid_notice__is_active=False)
         | Q(bid_notice__deadline_status=BidNotice.DeadlineStatus.EXPIRED)
-        | Q(bid_notice__close_at__lt=timezone.now())
+        | Q(bid_notice__close_at__lte=timezone.now())
     ).delete()
     return deleted_count
 
@@ -158,9 +165,7 @@ def match_user_recommendations(user):
             | Q(demand_organization__icontains=keyword)
         )
 
-    notices = BidNotice.objects.filter(is_active=True).filter(
-        Q(close_at__isnull=True) | Q(close_at__gte=timezone.now())
-    ).filter(keyword_condition)
+    notices = open_notices().filter(keyword_condition)
     checked_count = notices.count()
     ranked_matches = []
 

@@ -51,13 +51,11 @@ def prepare_docs_for_ai(bid_ntce_no, *, refresh=False, expected_ord=None):
         if reusable:
             index_info["attachment_checked_at"] = timezone.now().isoformat()
             index_info_path.write_text(json.dumps(index_info, ensure_ascii=False, indent=2), encoding="utf-8")
-    if mode == "keyword":
-        documents = load_keyword_documents(bid_ntce_no)
-        if documents and reusable:
-            return {
-                "created": False, "message": "로컬 키워드 검색 문서를 재사용합니다.",
-                **index_info,
-            }
+    if mode == "keyword" and reusable and load_keyword_documents(bid_ntce_no):
+        return {
+            "created": False, "message": "로컬 키워드 검색 문서를 재사용합니다.",
+            **index_info,
+        }
 
     if mode == "vector" and (db_path / "chroma.sqlite3").exists() and reusable:
         return {"created": False, "message": "기존 Chroma DB를 재사용합니다.", **index_info}
@@ -122,6 +120,6 @@ def prepare_docs_for_ai(bid_ntce_no, *, refresh=False, expected_ord=None):
 
     return {
         "created": True,
-        "message": "첨부 문서를 새 Chroma DB에 저장했습니다.",
+        "message": "첨부 문서 검색 색인을 새로 만들었습니다.",
         **index_info,
     }

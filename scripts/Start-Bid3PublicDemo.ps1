@@ -1,11 +1,19 @@
 ﻿param(
     [Parameter(Mandatory = $true)]
     [ValidateSet("api", "web", "build", "info", "tunnel")]
-    [string]$Service
+    [string]$Service,
+    [switch]$Colleague,
+    [switch]$SharedData,
+    [string]$DataDirectory,
+    [string]$WebDirectory
 )
 $ErrorActionPreference = "Stop"
+if ($SharedData -and $Colleague) { throw "Select only one demo profile." }
+# Omission of a switch must never expose the personal database.
+$Colleague = [switch](-not $SharedData)
 $projectRoot = Split-Path -Parent $PSScriptRoot
-$privateDir = Join-Path $projectRoot ".local\public-demo"
+$profileDirectory = if ($Colleague) { ".local\colleague-demo" } else { ".local\public-demo" }
+$privateDir = Join-Path $projectRoot $profileDirectory
 $configPath = Join-Path $privateDir "access.json"
 $guidePath = Join-Path $privateDir "선생님_접속안내.txt"
 $tunnelLog = Join-Path $privateDir "quick-tunnel.log"
@@ -23,15 +31,22 @@ if (-not (Test-Path -LiteralPath $configPath)) {
     [ordered]@{
         origin = "https://pending.trycloudflare.com"
         transport = "cloudflare"
-        require_invitation = $false
+        require_invitation = $Colleague.IsPresent
         password = (New-DemoSecret)
         signing_key = (New-DemoSecret)
         django_secret_key = (New-DemoSecret)
     } | ConvertTo-Json | Set-Content -LiteralPath $configPath -Encoding UTF8
 }
 $demo = Get-Content -LiteralPath $configPath -Raw -Encoding UTF8 | ConvertFrom-Json
-$requireInvitation = $demo.require_invitation -ne $false
+$requireInvitation = $Colleague.IsPresent -or $demo.require_invitation -ne $false
+if ($Colleague) {
+    if (-not $DataDirectory) { $DataDirectory = $demo.data_directory }
+    if (-not $WebDirectory) { $WebDirectory = $demo.web_directory }
+}
 if ($Service -eq "tunnel") {
+    if (Get-NetTCPConnection -State Listen -LocalPort 3002,8002 -ErrorAction SilentlyContinue) {
+        throw "Start the tunnel before the demo web and API. Ports 3002 and 8002 must be free."
+    }
     $cloudflared = Get-Command cloudflared.exe -ErrorAction Stop
     $demo | Add-Member -MemberType NoteProperty -Name transport -Value "cloudflare" -Force
     $demo | ConvertTo-Json | Set-Content -LiteralPath $configPath -Encoding UTF8
@@ -54,8 +69,11 @@ $invitationInstructions = if ($requireInvitation) {
 } else {
     "초대 암호 없이 웹 주소를 바로 열 수 있습니다."
 }
+if ($DataDirectory -and -not $Colleague) {
+    throw "A separate data directory requires -Colleague."
+}
 @"
-AI비드 선생님용 접속 안내
+AI입찰비서 시연 접속 안내
 
 웹 주소: $($demo.origin)/mainPage
 $invitationInstructions
@@ -83,6 +101,7 @@ if ($Service -ne "build") {
     }
 }
 $names = @("DJANGO_DEBUG", "DJANGO_SECRET_KEY", "DJANGO_ALLOWED_HOSTS", "DJANGO_CORS_ALLOWED_ORIGINS", "BID3_PUBLIC_WEB", "BID3_DEMO_REQUIRE_INVITE",
+    "BID3_DEMO_DATA_ROOT", "BID3_FORCE_LOCAL_AI",
     "NEXT_PUBLIC_API_MODE", "BID_API_BASE_URL", "BID3_DIST_DIR", "BID3_PUBLIC_DEMO", "BID3_DEMO_PASSWORD", "BID3_DEMO_SIGNING_KEY", "BID3_DEMO_ORIGIN")
 $previous = @{}
 foreach ($name in $names) { $previous[$name] = [Environment]::GetEnvironmentVariable($name, "Process") }
@@ -95,7 +114,16 @@ try {
         $publicHost = ([Uri]$demo.origin).Host
         $env:DJANGO_ALLOWED_HOSTS = "localhost,127.0.0.1,$publicHost"
         $env:DJANGO_CORS_ALLOWED_ORIGINS = $demo.origin
+        $env:BID3_FORCE_LOCAL_AI = "1"
+        if ($Colleague) {
+            $env:BID3_DEMO_DATA_ROOT = if ($DataDirectory) { (Resolve-Path -LiteralPath $DataDirectory).Path } else { Join-Path $privateDir "data" }
+            New-Item -ItemType Directory -Path $env:BID3_DEMO_DATA_ROOT -Force | Out-Null
+        }
         Set-Location (Join-Path $projectRoot "server")
+        if ($Colleague) {
+            & .\venv\Scripts\python.exe manage.py migrate --noinput
+            if ($LASTEXITCODE -ne 0) { throw "Colleague demo database migration failed." }
+        }
         & .\venv\Scripts\python.exe -m waitress --listen=127.0.0.1:8002 --threads=6 --max-request-body-size=50331648 --channel-timeout=900 config.wsgi:application
     } else {
         $env:NEXT_PUBLIC_API_MODE = "proxy"
@@ -106,7 +134,8 @@ try {
         $env:BID3_DEMO_PASSWORD = $demo.password
         $env:BID3_DEMO_SIGNING_KEY = $demo.signing_key
         $env:BID3_DEMO_ORIGIN = $demo.origin
-        Set-Location (Join-Path $projectRoot "web")
+        $webRoot = if ($WebDirectory) { (Resolve-Path -LiteralPath $WebDirectory).Path } else { Join-Path $projectRoot "web" }
+        Set-Location -LiteralPath $webRoot
         if ($Service -eq "build") { & npm.cmd run build }
         else {
             if (-not (Test-Path ".next-public-demo\BUILD_ID")) { throw "Build the demo first with -Service build." }

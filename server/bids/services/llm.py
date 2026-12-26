@@ -2,20 +2,9 @@
 
 import json
 import os
+import re
 import threading
 from contextvars import ContextVar
-
-LOCAL_MODEL_LOCK = threading.Lock()
-TASK_KEEP_ALIVE = ContextVar('bid_local_keep_alive', default=None)
-
-
-def local_only():
-    from maintenance.routing import read_config
-    config = read_config()
-    mode = config["mode"] if config else os.getenv("AI_MODE", "hybrid").strip().lower()
-    if mode not in {"local", "hybrid"}:
-        raise ValueError("AI_MODE는 local 또는 hybrid여야 합니다.")
-    return mode == "local"
 
 import requests
 from langchain_core.language_models.chat_models import BaseChatModel
@@ -24,6 +13,64 @@ from langchain_core.outputs import ChatGeneration, ChatResult
 from langchain_core.runnables import RunnableLambda
 from langchain_openai import ChatOpenAI
 from openai import OpenAI
+from maintenance.routing import local_ai_locked, validate_model_name
+
+LOCAL_MODEL_LOCK = threading.Lock()
+TASK_KEEP_ALIVE = ContextVar('bid_local_keep_alive', default=None)
+
+
+def local_only():
+    from maintenance.routing import read_config
+    if local_ai_locked():
+        return True
+    config = read_config()
+    mode = config["mode"] if config else os.getenv("AI_MODE", "hybrid").strip().lower()
+    if mode not in {"local", "hybrid"}:
+        raise ValueError("AI_MODE는 local 또는 hybrid여야 합니다.")
+    return mode == "local"
+
+
+def ollama_base_url(base_url=None):
+    if base_url is None:
+        base_url = os.getenv("OLLAMA_BASE_URL", "http://127.0.0.1:11434")
+    base_url = base_url.rstrip("/")
+    if local_ai_locked() and not re.fullmatch(r"http://127\.0\.0\.1:[0-9]{1,5}", base_url):
+        raise ValueError("로컬 AI 전용 모드에서는 이 PC의 Ollama 주소만 사용할 수 있습니다.")
+    return base_url
+
+
+def ollama_session():
+    session = requests.Session()
+    if local_ai_locked():
+        # The OS proxy and .netrc must never receive local prompts or credentials.
+        session.trust_env = False
+    return session
+
+
+def ollama_chat(payload, timeout, *, base_url=None):
+    """One local transport for text and images, including direct model instances."""
+    model = validate_model_name("ollama", payload["model"])
+    url = ollama_base_url(base_url) + "/api/chat"
+    if model.split(":")[0].lower() == "gemma4":
+        # The bundled Gemma4 draft runner can fail on this machine.
+        payload["options"]["draft_num_predict"] = 0
+    with LOCAL_MODEL_LOCK, ollama_session() as session:
+        for attempt in range(2):
+            response = session.post(url, json=payload, timeout=(10, timeout), allow_redirects=False)
+            if response.status_code in range(300, 400):
+                raise ValueError("Ollama 요청의 주소 변경을 차단했습니다.")
+            # Retry only the observed transient Gemma4 initialization failure.
+            if attempt == 0 and response.status_code == 500:
+                try:
+                    if "Gemma4Assistant requires ctx_other" in str(response.json().get("error", "")):
+                        continue
+                except (ValueError, AttributeError):
+                    pass
+            response.raise_for_status()
+            data = response.json()
+            if data.get("error"):
+                raise ValueError("로컬 모델 요청에 실패했습니다: " + str(data["error"]))
+            return data
 
 
 def ollama_schema(schema):
@@ -91,34 +138,11 @@ class OllamaChatModel(BaseChatModel):
                 "num_predict": self.num_predict,
             },
         }
-        if self.model.split(':')[0].lower() == 'gemma4':
-            # Ollama 0.40.3's bundled Gemma4 draft runner fails to load on this
-            # machine. Keep the same base model/context; disable MTP acceleration.
-            payload['options']['draft_num_predict'] = 0
         if stop:
             payload["options"]["stop"] = stop
         if "format" in kwargs:
             payload["format"] = kwargs["format"]
-        with LOCAL_MODEL_LOCK:
-            response = requests.post(
-                self.base_url.rstrip("/") + "/api/chat", json=payload, timeout=(10, self.timeout),
-            )
-            # Gemma4 can fail transiently while Ollama initializes its context.
-            # Retry this observed runner error once, without changing the model,
-            # context budget, route or handling of other HTTP failures.
-            if response.status_code == 500:
-                try:
-                    initialization_error = 'Gemma4Assistant requires ctx_other' in str(response.json().get('error',''))
-                except (ValueError, AttributeError):
-                    initialization_error = False
-                if initialization_error:
-                    response = requests.post(
-                        self.base_url.rstrip("/") + "/api/chat", json=payload, timeout=(10, self.timeout),
-                    )
-        response.raise_for_status()
-        data = response.json()
-        if data.get("error"):
-            raise ValueError("로컬 모델 요청에 실패했습니다: " + str(data["error"]))
+        data = ollama_chat(payload, self.timeout, base_url=self.base_url)
         if data.get("done_reason") == "length":
             raise LocalOutputLimitError("로컬 모델 출력 한도에 도달했습니다. 출력량 설정을 확인하세요.")
         content = data["message"]["content"]
@@ -145,6 +169,7 @@ def model_selection(role, default_model):
         raise ValueError(f"{role}_PROVIDER는 openai 또는 ollama여야 합니다.")
     if provider == "ollama":
         model = os.getenv(f"{role}_LOCAL_MODEL") or os.getenv("LOCAL_LLM_MODEL", "gemma4:26b")
+        validate_model_name(provider, model)
     else:
         model = os.getenv(f"{role}_MODEL") or default_model
     return provider, model
@@ -155,18 +180,15 @@ def build_text_model(role, default_model, max_tokens, reasoning_effort="low"):
     if provider == "ollama":
         return OllamaChatModel(
             model=model,
-            base_url=os.getenv("OLLAMA_BASE_URL", "http://127.0.0.1:11434"),
+            base_url=ollama_base_url(),
             timeout=float(os.getenv("LOCAL_LLM_TIMEOUT", "300")),
             num_ctx=int(os.getenv("LOCAL_LLM_CONTEXT", "32768")),
             num_predict=min(max_tokens, int(os.getenv("LOCAL_LLM_MAX_OUTPUT", "4096"))),
         )
     options = {
+        **cloud_options(),
         "model": model,
-        "api_key": os.getenv("OPENAI_API_KEY"),
-        "base_url": os.getenv("BID_OPENAI_BASE_URL", "https://api.openai.com/v1"),
         "max_completion_tokens": max_tokens,
-        "timeout": float(os.getenv("OPENAI_TIMEOUT", "180")),
-        "max_retries": int(os.getenv("OPENAI_MAX_RETRIES", "1")),
         "store": False,
     }
     if model.startswith(("gpt-5", "gpt-6")):

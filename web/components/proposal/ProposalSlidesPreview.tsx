@@ -4,10 +4,35 @@ import Image from "next/image";
 import { useEffect, useRef, useState } from "react";
 import { API_BASE_URL } from "@/lib/api";
 
+export function ProposalPageList({ pageCount, selectedPage, onSelect }: {
+  pageCount: number; selectedPage: number; onSelect: (page: number) => void;
+}) {
+  return Array.from({ length: pageCount }, (_, index) => {
+    const page = index + 1;
+    return (
+      <button
+        aria-label={`${page}페이지 보기`}
+        aria-current={selectedPage === page ? "page" : undefined}
+        className={`mx-auto mb-1 flex h-8 w-8 cursor-pointer items-center justify-center rounded text-xs ${
+          selectedPage === page
+            ? "bg-blue-600 font-semibold text-white"
+            : "text-slate-500 hover:bg-slate-200"
+        }`}
+        key={page}
+        onClick={() => onSelect(page)}
+        type="button"
+      >
+        {page}
+      </button>
+    );
+  });
+}
+
 function SlidePage({ bidNtceNo, page }: { bidNtceNo: string; page: number }) {
   const element = useRef<HTMLDivElement>(null);
   const [url, setUrl] = useState("");
   const [error, setError] = useState("");
+  const [retry, setRetry] = useState(0);
 
   useEffect(() => {
     const target = element.current;
@@ -25,7 +50,10 @@ function SlidePage({ bidNtceNo, page }: { bidNtceNo: string; page: number }) {
             `${API_BASE_URL}/api/bids/${encodeURIComponent(bidNtceNo)}/proposal/preview/pages/${page}/`,
             { headers: { Authorization: `Token ${token}` }, signal: controller.signal },
           );
-          if (!response.ok) throw new Error("페이지를 불러오지 못했습니다. PDF 저장으로 확인해 주세요.");
+          if (!response.ok || !response.headers.get("content-type")?.startsWith("image/")) {
+            const data = await response.json().catch(() => null);
+            throw new Error(data?.error || "페이지를 불러오지 못했습니다. PDF 저장으로 확인해 주세요.");
+          }
           const blob = await response.blob();
           if (controller.signal.aborted) return;
           objectUrl = URL.createObjectURL(blob);
@@ -42,7 +70,7 @@ function SlidePage({ bidNtceNo, page }: { bidNtceNo: string; page: number }) {
       controller.abort();
       if (objectUrl) URL.revokeObjectURL(objectUrl);
     };
-  }, [bidNtceNo, page]);
+  }, [bidNtceNo, page, retry]);
 
   return (
     <div className="mb-4 scroll-mt-2" data-page={page} ref={element}>
@@ -51,7 +79,13 @@ function SlidePage({ bidNtceNo, page }: { bidNtceNo: string; page: number }) {
         <Image alt={`제안서 ${page}페이지`} className="h-auto w-full rounded border border-slate-200 bg-white" height={810} src={url} unoptimized width={1440} />
       ) : (
         <div className="flex aspect-video items-center justify-center rounded border border-slate-200 bg-white px-4 text-center text-xs text-slate-500">
-          {error || "페이지를 불러오는 중입니다."}
+          {error ? (
+            <div>
+              <p role="alert">{error}</p>
+              <button type="button" className="mt-2 font-semibold text-blue-700 underline"
+                onClick={() => { setError(""); setRetry(value => value + 1); }}>다시 불러오기</button>
+            </div>
+          ) : "페이지를 불러오는 중입니다."}
         </div>
       )}
     </div>

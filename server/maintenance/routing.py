@@ -13,6 +13,18 @@ ROLES = {
  "QUANTITATIVE":"정량서식", "CLAIM_REVIEW":"회사 근거 검토",
  "BUSINESS_REGISTRATION":"사업자등록증 텍스트", "VISION":"사업자등록증 이미지"
 }
+def local_ai_locked():
+    return os.getenv("BID3_FORCE_LOCAL_AI", "0") == "1"
+
+
+def validate_model_name(provider, model):
+    if not isinstance(model, str) or not re.fullmatch(r"[A-Za-z0-9][A-Za-z0-9._:/-]{0,119}", model):
+        raise ValueError("모델 이름을 확인하세요.")
+    if provider == "ollama" and ("cloud" in model.lower() or "://" in model):
+        raise ValueError("로컬 모델 태그만 사용할 수 있습니다.")
+    return model
+
+
 def config_path():
     return Path(getattr(settings,"MAINTENANCE_ROUTING_PATH",settings.BASE_DIR.parent / ".local" / "ai-routing.json"))
 def read_config():
@@ -26,6 +38,8 @@ def read_config():
 def validate(data):
     if not isinstance(data,dict) or data.get("mode") not in {"local","hybrid"}:
         raise ValueError("mode는 local 또는 hybrid여야 합니다.")
+    if local_ai_locked() and data["mode"] != "local":
+        raise ValueError("이 서버는 로컬 AI 전용입니다. OpenAI를 활성화할 수 없습니다.")
     routes=data.get("routes")
     if not isinstance(routes,dict) or set(routes)!=set(ROLES):
         raise ValueError("모든 작업의 설정이 필요합니다.")
@@ -33,11 +47,7 @@ def validate(data):
     for role,item in routes.items():
         if not isinstance(item,dict) or item.get("provider") not in {"ollama","openai"}:
             raise ValueError("지원하지 않는 provider입니다.")
-        model=item.get("model","")
-        if not isinstance(model,str) or not re.fullmatch(r"[A-Za-z0-9][A-Za-z0-9._:/-]{0,119}",model):
-            raise ValueError("모델 이름을 확인하세요.")
-        if item["provider"]=="ollama" and ("cloud" in model.lower() or "/" in model and "://" in model):
-            raise ValueError("로컬 모델 태그만 사용할 수 있습니다.")
+        model=validate_model_name(item["provider"], item.get("model",""))
         if data["mode"]=="local" and item["provider"]!="ollama":
             raise ValueError("로컬 전용 모드에는 OpenAI 작업을 저장할 수 없습니다.")
         result[role]={"provider":item["provider"],"model":model}

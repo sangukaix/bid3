@@ -28,7 +28,7 @@ class ModelRoutingTests(SimpleTestCase):
         with self.assertRaises(ValueError):
             build_text_model("CHAT", "gpt-4o-mini", 800)
 
-    @patch("bids.services.llm.requests.post")
+    @patch("bids.services.llm.requests.Session.post")
     def test_native_local_api_enforces_schema_and_context_without_cloud_key(self, post):
         post.return_value.json.return_value = {"message": {"content": '{"days":30}'}, "done_reason": "stop"}
         model = OllamaChatModel(model="qwen3:14b", num_ctx=16384, num_predict=200)
@@ -43,20 +43,20 @@ class ModelRoutingTests(SimpleTestCase):
         with self.assertRaises(ValidationError):
             model.with_structured_output(Notice).invoke("The duration is unknown.")
 
-    @patch("bids.services.llm.requests.post", side_effect=requests.Timeout)
+    @patch("bids.services.llm.requests.Session.post", side_effect=requests.Timeout)
     @patch("bids.services.llm.ChatOpenAI")
     def test_timeout_does_not_send_documents_to_cloud(self, cloud, post):
         with self.assertRaises(requests.Timeout):
             OllamaChatModel(model="qwen3:14b").invoke("Private document")
         cloud.assert_not_called()
 
-    @patch("bids.services.llm.requests.post")
+    @patch("bids.services.llm.requests.Session.post")
     def test_oversized_input_is_rejected_before_request(self, post):
         with self.assertRaises(ValueError):
             OllamaChatModel(model="qwen3:14b", num_ctx=1024).invoke("A" * 2048)
         post.assert_not_called()
 
-    @patch("bids.services.llm.requests.post")
+    @patch("bids.services.llm.requests.Session.post")
     def test_truncated_response_is_not_accepted(self, post):
         post.return_value.json.return_value = {"message": {"content": "partial"}, "done_reason": "length"}
         with self.assertRaises(ValueError):

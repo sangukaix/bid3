@@ -1,6 +1,10 @@
 import uuid
+from pathlib import Path
+
 from django.conf import settings
-from django.db import models
+from django.db import models, transaction
+from django.db.models.signals import post_delete
+from django.dispatch import receiver
 
 
 def stored_file(instance, filename):
@@ -59,6 +63,13 @@ class Reference(models.Model):
     metadata = models.JSONField(default=dict)
     enabled = models.BooleanField(default=True)
     updated_at = models.DateTimeField(auto_now=True)
+
+
+@receiver(post_delete, sender=Reference)
+def delete_reference_upload(sender, instance, using, **kwargs):
+    if instance.kind == 'upload' and instance.file and Path(instance.file.name).parent == Path('presentation_studio'):
+        storage, name = instance.file.storage, instance.file.name
+        transaction.on_commit(lambda: storage.delete(name), using=using, robust=True)
 
 
 class Message(models.Model):

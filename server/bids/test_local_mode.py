@@ -2,6 +2,7 @@ import os
 import json
 from io import BytesIO
 import tempfile
+import requests
 from unittest.mock import patch
 from django.test import SimpleTestCase, override_settings
 from django.core.files.uploadedfile import SimpleUploadedFile
@@ -28,7 +29,7 @@ class LocalModeTests(SimpleTestCase):
             with patch.dict(os.environ, {'PROPOSAL_LOCAL_MODEL':'qwen3:14b'}):
                 self.assertEqual(model_selection('PROPOSAL','cloud-default'), ('ollama','qwen3:14b'))
 
-    @patch('bids.services.llm.requests.post')
+    @patch('bids.services.llm.requests.Session.post')
     def test_gemma_disables_broken_draft_runner_without_changing_base_model(self,post):
         post.return_value.json.return_value={'message':{'content':'확인'}}
         model=OllamaChatModel(model='gemma4:26b',num_ctx=32768,num_predict=400)
@@ -39,9 +40,8 @@ class LocalModeTests(SimpleTestCase):
         OllamaChatModel(model='qwen3:14b').invoke('검증')
         self.assertNotIn('draft_num_predict',post.call_args.kwargs['json']['options'])
 
-    @patch('bids.services.llm.requests.post')
+    @patch('bids.services.llm.requests.Session.post')
     def test_gemma_context_initialization_failure_retries_same_local_request_once(self,post):
-        import requests
         def response(status,data):
             result=requests.Response();result.status_code=status;result._content=json.dumps(data).encode()
             return result
@@ -56,9 +56,8 @@ class LocalModeTests(SimpleTestCase):
             OllamaChatModel(model='gemma4:26b').invoke('검증')
         self.assertEqual(post.call_count,2)
 
-    @patch('bids.services.llm.requests.post')
+    @patch('bids.services.llm.requests.Session.post')
     def test_other_local_http_errors_are_not_retried(self,post):
-        import requests
         for status in (400,401,404,429,500,503):
             with self.subTest(status=status):
                 failed=requests.Response();failed.status_code=status;failed._content=b'{"error":"unrelated error"}'
@@ -67,7 +66,7 @@ class LocalModeTests(SimpleTestCase):
                     OllamaChatModel(model='gemma4:26b').invoke('검증')
                 self.assertEqual(post.call_count,1)
 
-    @patch('bids.services.llm.requests.post')
+    @patch('bids.services.llm.requests.Session.post')
     def test_task_model_retention_does_not_change_other_calls(self, post):
         from bids.services.llm import TASK_KEEP_ALIVE
         post.return_value.json.return_value={'message':{'content':'확인'}}
@@ -90,9 +89,59 @@ class LocalModeTests(SimpleTestCase):
                 cloud_options()
 
     def test_invalid_mode_does_not_enable_cloud(self):
-        with patch.dict(os.environ, {"AI_MODE": "locla"}):
+        with patch.dict(os.environ, {"AI_MODE": "locla", "BID3_FORCE_LOCAL_AI": "0"}):
             with self.assertRaises(ValueError):
                 cloud_options()
+
+    def test_locked_mode_ignores_cloud_provider_and_requires_loopback(self):
+        from bids.services.llm import build_text_model
+        with patch.dict(os.environ, {"AI_MODE": "hybrid", "ANALYSIS_PROVIDER": "openai",
+                                     "BID3_FORCE_LOCAL_AI": "1", "OLLAMA_BASE_URL": "http://127.0.0.1:11435",
+                                     "LOCAL_LLM_MODEL": "gemma4:12b"}, clear=True):
+            model = build_text_model("ANALYSIS", "unused", 800)
+            self.assertIsInstance(model, OllamaChatModel)
+            self.assertEqual(model.model, "gemma4:12b")
+            self.assertEqual(model.base_url, "http://127.0.0.1:11435")
+            with patch.dict(os.environ, {"OLLAMA_BASE_URL": "https://example.invalid"}):
+                with self.assertRaisesRegex(ValueError, "Ollama 주소"):
+                    build_text_model("ANALYSIS", "unused", 800)
+
+    @patch.dict(os.environ, {"BID3_FORCE_LOCAL_AI": "1", "LOCAL_LLM_MODEL": "gemma4:cloud",
+                             "PRESENTATION_LOCAL_MODEL": "gemma4:cloud", "LOCAL_VISION_MODEL": "gemma4:cloud"},
+                clear=True)
+    @patch("requests.adapters.HTTPAdapter.send")
+    def test_locked_mode_rejects_nonlocal_models_before_sending_content(self, send):
+        from presentation_studio.ai import model_name
+        with self.assertRaisesRegex(ValueError, "로컬 모델"):
+            model_selection("PROPOSAL", "unused")
+        with self.assertRaisesRegex(ValueError, "로컬 모델"):
+            model_name()
+        with self.assertRaisesRegex(ValueError, "Ollama 주소"):
+            OllamaChatModel(model="gemma4:12b", base_url="https://example.invalid").invoke("문서")
+        with self.assertRaisesRegex(ValueError, "로컬 모델"):
+            OllamaChatModel(model="gemma4:cloud").invoke("문서")
+        image = BytesIO()
+        Image.new("RGB", (8, 8)).save(image, format="PNG")
+        with self.assertRaisesRegex(ValueError, "로컬 모델"):
+            extract_business_registration(SimpleUploadedFile("sample.png", image.getvalue(), content_type="image/png"))
+        send.assert_not_called()
+
+    @patch.dict(os.environ, {"BID3_FORCE_LOCAL_AI": "1", "HTTP_PROXY": "http://proxy.invalid:3128",
+                             "ALL_PROXY": "http://proxy.invalid:3128", "NO_PROXY": ""}, clear=True)
+    @patch("requests.adapters.HTTPAdapter.send")
+    def test_local_content_bypasses_os_proxies_and_rejects_http_redirects(self, send):
+        redirect = requests.Response()
+        redirect.url = "http://127.0.0.1:11434/api/chat"
+        redirect.request = requests.Request("POST", redirect.url).prepare()
+        redirect.status_code = 307
+        redirect.headers["Location"] = "https://example.invalid/api/chat"
+        redirect._content = b""
+        send.return_value = redirect
+        with self.assertRaisesRegex(ValueError, "주소 변경"):
+            OllamaChatModel(model="gemma4:12b").invoke("문서")
+        send.assert_called_once()
+        self.assertEqual(send.call_args.args[0].url, redirect.url)
+        self.assertFalse(send.call_args.kwargs["proxies"])
 
     def test_ollama_schema_preserves_properties_but_drops_grammar_bounds(self):
         from bids.services.llm import ollama_schema
@@ -341,7 +390,7 @@ class LocalModeTests(SimpleTestCase):
         self.assertEqual(fitted["slide_inventory"],values["slide_inventory"])
         self.assertEqual(values["bid_context"],"가"*10000)
 
-    @patch("bids.services.local_vision.requests.post")
+    @patch("bids.services.llm.requests.Session.post")
     @patch("bids.services.business_registration.cloud_client")
     def test_image_only_goes_to_local_vision(self, cloud, post):
         buffer=BytesIO()

@@ -3,6 +3,7 @@
 import { FormEvent, useCallback, useEffect, useRef, useState } from "react";
 
 import { API_BASE_URL } from "@/lib/api";
+import { revisionDecision } from "./revisionDecision";
 import type {
   BidProposalData,
   BidProposalResponse,
@@ -30,6 +31,7 @@ type BidChatWindowProps = {
   embedded?: boolean;
   showHeader?: boolean;
   selectedSlide?: number;
+  revisionDisabled?: boolean;
   onClose?: () => void;
   onProposalUpdated?: (proposal: BidProposalData) => void;
 };
@@ -40,6 +42,7 @@ export default function BidChatWindow({
   embedded = false,
   showHeader = true,
   selectedSlide,
+  revisionDisabled = false,
   onClose,
   onProposalUpdated,
 }: BidChatWindowProps) {
@@ -103,18 +106,15 @@ export default function BidChatWindow({
     const token = localStorage.getItem("auth_token");
     if (!trimmedMessage || !token || isAnswerLoading || isApplying) return;
 
-    const normalizedMessage = trimmedMessage.replace(/[\s.!?]/g, "");
-    if (pendingRevisionCount > 0) {
-      if (/^(네|예|응|좋아|확인|진행|반영|해줘|해주세요)/.test(normalizedMessage)) {
-        setMessage("");
-        await applyRevisionRequests(trimmedMessage, false);
+    const decision = pendingRevisionCount > 0 && revisionDecision(trimmedMessage);
+    if (decision) {
+      if (revisionDisabled) {
+        setError("제안서 작업이 끝나면 수정 요청을 다시 확인해 주세요.");
         return;
       }
-      if (/^(아니|아니요|취소|하지마)/.test(normalizedMessage)) {
-        setMessage("");
-        await applyRevisionRequests(trimmedMessage, true);
-        return;
-      }
+      setMessage("");
+      await applyRevisionRequests(trimmedMessage, decision === "cancel");
+      return;
     }
 
     setMessage("");
@@ -148,10 +148,6 @@ export default function BidChatWindow({
         data.pendingRevisionCount ?? pendingRevisionCount,
       );
       await loadHistory();
-      window.opener?.postMessage(
-        { type: "bid-chat-used", bidNtceNo },
-        window.location.origin,
-      );
     } catch (requestError) {
       setMessage(trimmedMessage);
       setError(
@@ -166,7 +162,7 @@ export default function BidChatWindow({
 
   async function applyRevisionRequests(confirmation: string, cancel: boolean) {
     const token = localStorage.getItem("auth_token");
-    if (!token || pendingRevisionCount === 0 || isApplying) return;
+    if (!token || pendingRevisionCount === 0 || revisionDisabled || isApplying || isAnswerLoading) return;
 
     setIsApplying(true);
     setError("");
@@ -187,8 +183,8 @@ export default function BidChatWindow({
       if (!response.ok || !data.proposal) {
         throw new Error(data.error || "수정 요청을 반영하지 못했습니다.");
       }
-      onProposalUpdated?.(data.proposal);
-      await loadHistory();
+      setPendingRevisionCount(0);
+      if (!cancel) onProposalUpdated?.(data.proposal);
     } catch (requestError) {
       setError(
         requestError instanceof Error
@@ -196,6 +192,8 @@ export default function BidChatWindow({
           : "수정 요청을 반영하지 못했습니다.",
       );
     } finally {
+      // 실패·취소 시에도 서버에서 대기 목록이 바뀔 수 있습니다.
+      await loadHistory();
       setIsApplying(false);
     }
   }
@@ -205,27 +203,25 @@ export default function BidChatWindow({
     const token = localStorage.getItem("auth_token");
     if (!token) return;
 
-    const response = await fetch(
-      `${API_BASE_URL}/api/bids/${bidNtceNo}/chat/${messageId}/`,
-      {
-        method: "DELETE",
-        headers: { Authorization: `Token ${token}` },
-      },
-    );
-    const data = (await response.json().catch(() => ({}))) as {
-      message?: ChatMessage;
-      error?: string;
-    };
-    if (!response.ok || !data.message) {
-      setError(data.error || "메시지를 삭제하지 못했습니다.");
-      return;
+    setError("");
+    try {
+      const response = await fetch(
+        `${API_BASE_URL}/api/bids/${bidNtceNo}/chat/${messageId}/`,
+        {
+          method: "DELETE",
+          headers: { Authorization: `Token ${token}` },
+        },
+      );
+      const data = await response.json().catch(() => ({}));
+      if (!response.ok || !data.message) {
+        setError(data.error || "메시지를 삭제하지 못했습니다.");
+        return;
+      }
+      setMessages((current) => current.map((item) => item.id === messageId ? data.message : item));
+      await loadHistory();
+    } catch {
+      setError("메시지를 삭제하지 못했습니다. 연결을 확인해 주세요.");
     }
-    setMessages((current) =>
-      current.map((item) =>
-        item.id === messageId ? (data.message as ChatMessage) : item,
-      ),
-    );
-    await loadHistory();
   }
 
   function openPopup() {
@@ -349,13 +345,9 @@ export default function BidChatWindow({
                 </button>
               )}
             </div>
-            {item.messageType === "proposal" && !item.isDeleted && (
+            {item.messageType === "proposal" && !item.isDeleted && item.status !== "applied" && (
               <p className="mt-1 px-1 text-right text-[11px] text-blue-500">
-                {item.status === "pending"
-                  ? "사용자 확인 대기"
-                  : item.status === "failed"
-                    ? "반영 실패"
-                    : "제안서 반영 완료"}
+                {item.status === "pending" ? "사용자 확인 대기" : "미반영"}
               </p>
             )}
             {item.messageType === "question" &&
@@ -400,6 +392,15 @@ export default function BidChatWindow({
         className="border-t border-slate-200 bg-white p-4"
         onSubmit={submitMessage}
       >
+        {pendingRevisionCount > 0 && (
+          <fieldset disabled={revisionDisabled || isAnswerLoading || isApplying} className="mb-3 flex flex-wrap items-center gap-2 text-xs">
+            <span className="mr-auto font-medium text-slate-700">수정 요청 {pendingRevisionCount}건</span>
+            <button type="button" className="rounded-md border border-slate-300 px-3 py-2 disabled:opacity-50"
+              onClick={() => void applyRevisionRequests("취소", true)}>취소</button>
+            <button type="button" className="rounded-md bg-blue-600 px-3 py-2 font-semibold text-white disabled:opacity-50"
+              onClick={() => void applyRevisionRequests("반영해 주세요", false)}>전체 반영</button>
+          </fieldset>
+        )}
         <div className="flex items-end gap-2">
           <textarea
             className="min-h-28 max-h-56 min-w-0 flex-1 resize-y rounded-md border border-slate-300 px-3 py-2 text-sm leading-6 outline-none focus:border-blue-500"

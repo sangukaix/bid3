@@ -1,6 +1,6 @@
 "use client";
 import {useEffect,useState} from "react";
-import {API_BASE_URL} from "@/lib/api";
+import {API_BASE_URL, downloadBlob, downloadFile} from "@/lib/api";
 
 type Report = {
   file_sha256:string;checked_at:string;
@@ -35,18 +35,13 @@ export default function ProposalSubmissionPanel({bidNtceNo,proposalUpdatedAt,bus
   },[bidNtceNo,busy,key]);
   function download() {
     if (!report || busy) return;
-    const url=URL.createObjectURL(new Blob([JSON.stringify(report,null,2)],{type:"application/json;charset=utf-8"}));
-    const link=document.createElement("a");link.href=url;link.download=`proposal-review-${bidNtceNo}.json`;link.click();
-    window.setTimeout(()=>URL.revokeObjectURL(url),1000);
+    downloadBlob(new Blob([JSON.stringify(report,null,2)],{type:"application/json;charset=utf-8"}),`proposal-review-${bidNtceNo}.json`);
   }
   async function downloadPdf() {
-    const token=localStorage.getItem("auth_token");if (!token || busy) return;
+    if (busy) return;
     setDownloading(true);setDownloadError("");
     try {
-      const response=await fetch(`${API_BASE_URL}/api/bids/${bidNtceNo}/proposal/submission-check/?file_format=pdf`,{headers:{Authorization:`Token ${token}`}});
-      if (!response.ok) throw new Error((await response.json()).error ?? "검수 PDF를 내려받지 못했습니다.");
-      const url=URL.createObjectURL(await response.blob());const link=document.createElement("a");
-      link.href=url;link.download=`bid3-review-${bidNtceNo}.pdf`;link.click();window.setTimeout(()=>URL.revokeObjectURL(url),1000);
+      await downloadFile(`/api/bids/${bidNtceNo}/proposal/submission-check/?file_format=pdf`,`bid3-review-${bidNtceNo}.pdf`);
     } catch(error) {setDownloadError(error instanceof Error ? error.message : "검수 PDF 다운로드 실패");}
     finally {setDownloading(false);}
   }

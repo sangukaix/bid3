@@ -13,9 +13,9 @@ AI입찰비서는 나라장터 공고를 찾고, 제안요청서와 회사 자�
 
 | 구성 | 재현에 필요한 항목 |
 | --- | --- |
-| 웹 | Next.js 16.4.1, React 19.2.4, TypeScript, Tailwind CSS 4 및 CSS Modules. 확인 환경은 Node.js 24.18.1, npm 11.16.0이다. `npm ci`로 [잠금 파일](web/package-lock.json)을 사용한다. |
+| 웹 | Next.js 16.4.6, React 19.2.4, TypeScript, Tailwind CSS 4 및 CSS Modules. 확인 환경은 Node.js 24.18.1, npm 11.16.0이다. `npm ci`로 [잠금 파일](web/package-lock.json)을 사용한다. |
 | API와 데이터 | Python 3.12, Django 5.2, Django REST Framework, SQLite. 확인 환경은 Python 3.12.14다. [고정 의존성](server/requirements.txt)을 설치하고 마이그레이션을 적용한다. |
-| 로컬 AI | Ollama와 `gemma4:26b`를 API 호스트에 설치한다. 설치 모델은 `ollama list`로 확인한다. 모델 구동에 필요한 메모리는 별도로 확보한다. |
+| 로컬 AI | Ollama와 `gemma4:12b`를 API 호스트에 설치한다. 설치 모델은 `ollama list`로 확인한다. 모델 구동에 필요한 메모리는 별도로 확보한다. |
 | 파일과 미리보기 | PPTX는 python-pptx와 OOXML 처리, PDF는 PowerPoint 또는 LibreOffice로 변환하고 PDFium으로 페이지를 렌더링한다. 정량평가 DOCX는 python-docx를 사용한다. 한글과 기존 템플릿의 글꼴을 설치하면 원본과 가까운 줄바꿈을 재현할 수 있다. |
 | 외부 연결 | 실시간 나라장터 공고·첨부에는 유효한 `G2B_API_KEY`와 인터넷 연결이 필요하다. 사용자가 요청한 공개 URL 읽기와 공개 검색에도 네트워크가 필요하다. 초기 패키지·모델·웹 글꼴 설치 시 인터넷을 사용한다. |
 
@@ -33,7 +33,11 @@ npm.cmd ci
 if (-not (Test-Path -LiteralPath .env.local)) { Copy-Item .env.example .env.local }
 ```
 
-Ollama를 실행하고 `ollama pull gemma4:26b`로 모델을 준비한다. `server/.env`에 나라장터 키를 넣고 아래 명령을 **저장소 루트 기준으로 각각의 PowerShell 창**에서 실행한다.
+Ollama를 실행하고 `ollama pull gemma4:12b`로 모델을 준비한다. `server/.env`에 나라장터 키를 넣고 아래 명령을 **저장소 루트 기준으로 각각의 PowerShell 창**에서 실행한다.
+
+```powershell
+.\scripts\Start-Bid3.ps1 -Service model
+```
 
 ```powershell
 .\scripts\Start-Bid3.ps1 -Service api
@@ -46,7 +50,7 @@ Ollama를 실행하고 `ollama pull gemma4:26b`로 모델을 준비한다. `serv
 첫 실행은 웹에서 새 계정을 가입해 확인한다. 유지보수를 시험할 경우 서버에서 `manage.py createsuperuser`로 전용 관리자 계정을 만든다. 공고 데이터가 빈 환경에서는 키를 설정한 후 공고 목록의 갱신 기능이나 `manage.py sync_bids`로 수집한다.
 
 - 설정의 안전한 시작점은 [서버 예시](server/.env.example)와 [웹 예시](web/.env.example)다. 브라우저는 웹과 같은 출처의 `/api`를 호출하고 Next가 Django로 전달한다. 별도 API 구성에서만 direct 모드를 쓴다. [웹 프록시 설정](web/next.config.ts) · [웹 API 주소](web/lib/api.ts)
-- 같은 네트워크의 다른 PC에서는 호스트 IP로 접속한다. 사설 원격 접속은 Tailscale을 사용할 수 있다. 외부 시연용 웹과 API는 별도의 로컬 포트 3002와 8002에서 실행하며 Waitress와 선택적 공유 설정을 사용한다. [팀 LAN](docs/RUN_TEAM_LAN.md) · [Tailscale](docs/RUN_TAILSCALE.md) · [외부 시연](docs/RUN_PUBLIC_DEMO.md)
+- 같은 네트워크의 다른 PC에서는 호스트 IP로 접속한다. 사설 원격 접속은 Tailscale을 사용할 수 있다. 외부 시연용 웹과 API는 별도의 로컬 포트 3002와 8002에서 실행하며 Waitress, 초대 암호, 별도 시연 DB와 업로드 폴더를 기본으로 사용한다. [팀 LAN](docs/RUN_TEAM_LAN.md) · [Tailscale](docs/RUN_TAILSCALE.md) · [외부 시연](docs/RUN_PUBLIC_DEMO.md)
 - Git에서 복원하는 것은 소스와 공개 자산이다. 기존 계정·업로드·작업물을 옮길 때는 서버를 정상 종료한 상태에서 권한이 있는 담당자가 `server/db.sqlite3`, `server/media/`, 필요 시 `server/chroma_db/`를 별도로 복사한다. API 키와 비공개 실행 설정은 별도로 넣는다. 새 PC에 venv와 모델을 다시 설치하고 이전 경로 참조를 점검한다. [PC 이전](README.md#pc-이전)
 
 ## 3. 화면과 동작
@@ -93,10 +97,10 @@ Ollama를 실행하고 `ollama pull gemma4:26b`로 모델을 준비한다. `serv
 
 ## 6. 모델 및 데이터 설정
 
-- 설치 기본값은 `AI_MODE=local`, `RAG_SEARCH_MODE=keyword`, `OLLAMA_BASE_URL=http://127.0.0.1:11434`다. `LOCAL_LLM_MODEL`, `CHAT_LOCAL_MODEL`, `LOCAL_VISION_MODEL`, `PRESENTATION_LOCAL_MODEL`은 `gemma4:26b`로 시작한다. 개인 노트북에서 읽기 전용으로 확인한 현재 라우팅은 입찰 텍스트·비전과 발표자료 모두 Ollama의 이 모델이다.
+- 설치 예시의 기본값은 `BID3_FORCE_LOCAL_AI=1`, `AI_MODE=local`, `RAG_SEARCH_MODE=keyword`, `OLLAMA_BASE_URL=http://127.0.0.1:11435`다. `LOCAL_LLM_MODEL`, `CHAT_LOCAL_MODEL`, `LOCAL_VISION_MODEL`, `PRESENTATION_LOCAL_MODEL`은 `gemma4:12b`로 시작한다. 개인 노트북에서 읽기 전용으로 확인한 현재 라우팅은 입찰 텍스트·비전과 발표자료 모두 Ollama의 이 모델이다.
 - 로컬 모드는 OpenAI 생성·임베딩 호출을 차단하고 키워드 검색을 사용한다. 회사 문서 검색 키워드와 원문 출처를 보존한다. 공고 갱신·사용자가 지정한 공개 URL의 조회는 AI 호출과 별도로 동작한다. 로컬 호출 실패를 OpenAI로 자동 전송하지 않는다. [모델 선택 코드](server/bids/services/llm.py) · [키워드 검색](server/bids/services/rag/keyword_store.py)
 - 관리자는 채팅, 공고 분석, 회사 지식, 요구사항, 제안서, 정량서식, 회사 근거 검토, 사업자등록증 텍스트/이미지의 모델을 작업별로 선택한다. 저장된 로컬 라우팅 설정이 해당 입찰 작업의 `.env` 값보다 우선한다. 발표자료 모델은 서버의 `PRESENTATION_LOCAL_MODEL`에 따른다. 다른 PC에서 같은 라우팅을 쓰려면 그 PC의 설정도 맞춘다. [유지보수 규칙](docs/MAINTENANCE.md) · [라우팅 구현](server/maintenance/routing.py) · [발표자료 모델 선택](server/presentation_studio/ai.py)
-- `hybrid`는 운영자가 활성화하고 키를 별도로 설정한 작업에 사용한다. Ollama에 `qwen3:14b` 등 다른 태그가 공존할 수 있으며, 요청에 지정된 태그가 실제 사용된다. 벡터 Chroma 검색은 허용된 OpenAI 임베딩 환경을 별도로 구성할 때 사용한다. [환경과 LLM 설정](docs/LLM_SETUP.md)
+- 이 PC와 동료 시연에는 로컬 전용 잠금이 적용되어 관리자도 `hybrid`를 활성화할 수 없다. Ollama에 `qwen3:14b` 등 다른 태그가 공존할 수 있으며, 요청에 지정된 태그가 실제 사용된다. 벡터 Chroma 검색은 허용된 OpenAI 임베딩 환경을 별도로 구성할 때 사용한다. [환경과 LLM 설정](docs/LLM_SETUP.md)
 
 ## 7. 재현 완료 확인
 

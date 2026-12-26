@@ -2,7 +2,7 @@
 
 import { useEffect, useState } from "react";
 
-import { API_BASE_URL } from "@/lib/api";
+import { API_BASE_URL, downloadFile } from "@/lib/api";
 import type {
   BidQuantitativeProposalData,
   BidQuantitativeProposalResponse,
@@ -78,23 +78,13 @@ export default function QuantitativeProposalPanel({
   }
 
   async function downloadProposal() {
-    const token = localStorage.getItem("auth_token");
-    if (!token || !proposal?.download_url) return;
-
-    const response = await fetch(`${API_BASE_URL}${proposal.download_url}`, {
-      headers: { Authorization: `Token ${token}` },
-    });
-    if (!response.ok) {
-      setError("정량평가 Word 작성안을 내려받지 못했습니다.");
-      return;
+    if (!proposal?.download_url) return;
+    setError("");
+    try {
+      await downloadFile(proposal.download_url, `bid3-quantitative-${bidNtceNo}.docx`);
+    } catch (error) {
+      setError(error instanceof Error ? error.message : "정량평가 Word 작성안을 내려받지 못했습니다.");
     }
-
-    const objectUrl = URL.createObjectURL(await response.blob());
-    const link = document.createElement("a");
-    link.href = objectUrl;
-    link.download = `bid2-quantitative-${bidNtceNo}.docx`;
-    link.click();
-    URL.revokeObjectURL(objectUrl);
   }
 
   const report = proposal?.report;

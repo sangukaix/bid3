@@ -1,11 +1,38 @@
 param(
     [Parameter(Mandatory = $true)]
-    [ValidateSet("api", "web")]
+    [ValidateSet("api", "web", "model")]
     [string]$Service,
     [string]$Address = "127.0.0.1"
 )
 $ErrorActionPreference = "Stop"
 $projectRoot = Split-Path -Parent $PSScriptRoot
+if ($Service -eq "model") {
+    if (Get-NetTCPConnection -State Listen -LocalPort 11435 -ErrorAction SilentlyContinue) {
+        throw "Port 11435 is already in use. Check the BID3 Ollama process."
+    }
+    $ollama = Get-Command ollama.exe -ErrorAction Stop
+    $modelEnvironment = @{
+        OLLAMA_HOST = "127.0.0.1:11435"
+        OLLAMA_NO_CLOUD = "1"
+        OLLAMA_NOPRUNE = "1"
+        OLLAMA_NUM_PARALLEL = "1"
+        OLLAMA_MAX_LOADED_MODELS = "1"
+    }
+    $previousModelEnvironment = @{}
+    try {
+        foreach ($name in $modelEnvironment.Keys) {
+            $previousModelEnvironment[$name] = [Environment]::GetEnvironmentVariable($name, "Process")
+            [Environment]::SetEnvironmentVariable($name, $modelEnvironment[$name], "Process")
+        }
+        & $ollama.Source serve
+        if ($LASTEXITCODE -ne 0) { throw "BID3 Ollama exited with code $LASTEXITCODE." }
+    } finally {
+        foreach ($name in $previousModelEnvironment.Keys) {
+            [Environment]::SetEnvironmentVariable($name, $previousModelEnvironment[$name], "Process")
+        }
+    }
+    return
+}
 $parsedAddress = $null
 if (-not [System.Net.IPAddress]::TryParse($Address, [ref]$parsedAddress) -or
     $parsedAddress.AddressFamily -ne [System.Net.Sockets.AddressFamily]::InterNetwork -or

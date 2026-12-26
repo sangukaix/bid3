@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useMemo, useRef, useState } from "react";
-import { API_BASE_URL } from "@/lib/api";
+import { API_BASE_URL, downloadFile } from "@/lib/api";
 import type { ProposalTemplateOption } from "@/types/bid";
 
 type Props = {
@@ -94,12 +94,7 @@ export default function TemplateGallery({ templates, selectedTemplateId, recomme
     if (!template.download_url || downloading) return;
     setDownloading(true); setDownloadError("");
     try {
-      const response = await fetch(`${API_BASE_URL}${template.download_url}`, { headers: authorization() });
-      if (!response.ok) throw new Error("PPTX 다운로드에 실패했습니다.");
-      const url = URL.createObjectURL(await response.blob());
-      const anchor = document.createElement("a");
-      anchor.href = url; anchor.download = `${template.name}.pptx`; anchor.click();
-      setTimeout(() => URL.revokeObjectURL(url), 1000);
+      await downloadFile(template.download_url, `${template.name}.pptx`);
     } catch (cause) { setDownloadError(cause instanceof Error ? cause.message : "다운로드 오류"); }
     finally { setDownloading(false); }
   }

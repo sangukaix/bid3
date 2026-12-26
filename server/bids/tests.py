@@ -1,4 +1,5 @@
 from datetime import datetime, timedelta
+from io import StringIO
 from pathlib import Path
 import tempfile
 from unittest.mock import patch, MagicMock
@@ -7,6 +8,7 @@ from zoneinfo import ZoneInfo
 
 from django.contrib.auth import get_user_model
 from django.core.files.uploadedfile import SimpleUploadedFile
+from django.core.management import call_command
 from django.db import IntegrityError, transaction
 from django.test import TestCase
 from django.test import override_settings
@@ -15,6 +17,7 @@ from rest_framework.authtoken.models import Token
 
 from bids.management.commands.sync_bids import (
     determine_deadline_status,
+    notice_day_windows,
     update_latest_notices,
 )
 from bids.models import (
@@ -107,6 +110,7 @@ class LoginViewTests(TestCase):
         self.assertEqual(response.status_code, 200)
         self.assertTrue(response.json()["token"])
         self.assertEqual(response.json()["user"]["username"], "login-user")
+        self.assertFalse(response.json()["user"]["is_staff"])
         self.assertNotIn("password", response.json())
 
     def test_비밀번호가_틀리면_로그인할_수_없다(self):
@@ -771,7 +775,7 @@ class DocumentExtractionTests(TestCase):
         self.assertIn("실행 가능한 파일", result.failed_files[0]["reason"])
 
 
-@patch.dict("os.environ", {"AI_MODE": "hybrid", "RAG_SEARCH_MODE": "vector"})
+@patch("bids.services.rag.retriever.search_mode", new=lambda: "vector")
 class BidDocumentSearchTests(TestCase):
     def test_Chroma_관련도_점수를_0과_1_사이로_제한한다(self):
         from bids.services.rag.vector_store import normalize_l2_relevance_score
@@ -833,6 +837,25 @@ class BidChatViewTests(TestCase):
 
         self.assertEqual(response.status_code, 401)
 
+    def test_opening_chat_does_not_save_a_notice(self):
+        self.client.force_login(self.user)
+        response = self.client.get("/api/bids/CHAT-001/chat/")
+        self.assertEqual(response.json(), {"messages": [], "pendingRevisionCount": 0})
+        self.assertFalse(SavedBid.objects.exists())
+
+    def test_chat_stays_with_saved_project_after_notice_revision(self):
+        saved = SavedBid.objects.create(user=self.user, bid_notice=self.notice)
+        BidChatMessage.objects.create(saved_bid=saved, role="user", content="기존 질문")
+        self.notice.is_active = False
+        self.notice.save()
+        self.client.force_login(self.user)
+        for updated in (False, True):
+            if updated:
+                BidNotice.objects.create(bid_ntce_no="CHAT-001", bid_ntce_ord="001", title="정정공고")
+            response = self.client.get("/api/bids/CHAT-001/chat/")
+            self.assertEqual(response.json()["messages"][0]["text"], "기존 질문")
+            self.assertEqual(SavedBid.objects.count(), 1)
+
     def test_빈_질문은_거부한다(self):
         self.client.force_login(self.user)
         response = self.client.post(
@@ -842,6 +865,7 @@ class BidChatViewTests(TestCase):
         )
 
         self.assertEqual(response.status_code, 400)
+        self.assertFalse(SavedBid.objects.exists())
 
     def test_없는_공고번호는_404를_반환한다(self):
         self.client.force_login(self.user)
@@ -1000,6 +1024,28 @@ class BidListViewTests(TestCase):
         }
         values.update(overrides)
         return BidNotice.objects.create(**values)
+
+    def test_deadline_is_checked_before_next_sync_and_saved_work_is_preserved(self):
+        expired = self.create_notice(1, close_at=timezone.now() - timedelta(seconds=1))
+        self.create_notice(2, close_at=None, deadline_status=BidNotice.DeadlineStatus.REVIEW)
+        user = get_user_model().objects.create_user(username="deadline")
+        self.client.force_login(user)
+        response = self.client.get("/api/bids/").json()
+        self.assertEqual(response["summary"]["total"], 1)
+        self.assertEqual(response["items"][0]["bidNtceNo"], "BID-002")
+        self.assertEqual(self.client.get("/api/bids/BID-001/").status_code, 404)
+        self.assertEqual(self.client.post("/api/saved-bids/", {"bid_ntce_no":"BID-001"}).status_code, 404)
+        saved = SavedBid.objects.create(user=user, bid_notice=expired)
+        BidAnalysis.objects.create(saved_bid=saved, report={"report":"test"})
+        BidProposal.objects.create(saved_bid=saved, output_format="pptx",
+                                   revision_plan={"version":"template_generation_v1"})
+        BidChatMessage.objects.create(saved_bid=saved, role="user", content="", is_deleted=True)
+        item = self.client.get("/api/saved-bids/").json()["items"][0]
+        self.assertEqual(item["deadlineStatus"], "expired")
+        self.assertFalse(item["isActive"])
+        self.assertFalse(item["hasChat"])
+        self.assertTrue(item["hasAnalysis"])
+        self.assertTrue(item["hasProposal"])
 
     def test_returns_twenty_active_notices_per_page(self):
         for index in range(25):
@@ -1221,6 +1267,15 @@ class BidSyncViewTests(TestCase):
         self.assertEqual(response.status_code, 200)
         mock_call_command.assert_called_once()
 
+    @override_settings(BID3_DEMO_DATA_ROOT=Path("isolated-demo"))
+    @patch("bids.views.call_command")
+    def test_동료용_시연은_최근_이틀만_업데이트한다(self, mock_call_command):
+        self.client.force_login(self.user)
+
+        response = self.client.post("/api/bids/sync/")
+        self.assertEqual(response.status_code, 200)
+        self.assertEqual(mock_call_command.call_args.kwargs["days"], 2)
+
 
 class SavedBidModelTests(TestCase):
     def setUp(self):
@@ -1330,6 +1385,29 @@ class SavedBidViewTests(TestCase):
 
 
 class BidSyncHelperTests(TestCase):
+    @patch("bids.management.commands.sync_bids.fetch_bid_notices")
+    def test_sync_keeps_latest_revision_and_saved_foreign_keys(self, fetch):
+        saved = BidNotice.objects.create(bid_ntce_no="A", bid_ntce_ord="002", title="기존 공고")
+        old = BidNotice.objects.create(bid_ntce_no="B", bid_ntce_ord="000", title="변경 전")
+        rows = [
+            {"bidNtceNo": "A", "bidNtceOrd": "001", "bidNtceNm": "과거 차수"},
+            {"bidNtceNo": "B", "bidNtceOrd": "001", "bidNtceSttusNm": "취소공고"},
+            {"bidNtceNo": "C", "bidNtceOrd": "001", "bidNtceNm": "신규"},
+        ]
+        fetch.return_value = {"response":{"body":{"totalCount":len(rows), "items":rows}}}
+        call_command("sync_bids", days=1, max_pages=1, stdout=StringIO())
+        saved.refresh_from_db()
+        old.refresh_from_db()
+        self.assertTrue(saved.is_active)
+        self.assertFalse(old.is_active)
+        self.assertFalse(BidNotice.objects.filter(bid_ntce_no="B", is_active=True).exists())
+        self.assertEqual(BidNotice.objects.count(), 4)
+        rows[0].update(bidNtceOrd="002", bidNtceNm="변경된 제목")
+        call_command("sync_bids", days=1, max_pages=1, stdout=StringIO())
+        saved.refresh_from_db()
+        self.assertEqual(saved.title, "변경된 제목")
+        self.assertEqual(BidNotice.objects.count(), 4)
+
     def test_마감일이_미래면_유효_상태다(self):
         result = determine_deadline_status(
             "일반공고",
@@ -1366,7 +1444,7 @@ class BidSyncHelperTests(TestCase):
     def test_API에_페이지_조건을_전달한다(self, mock_get):
         mock_get.return_value.json.return_value = {"response": {"body": {}}}
         start_at = datetime(2026, 7, 1, tzinfo=ZoneInfo("Asia/Seoul"))
-        end_at = datetime(2026, 7, 12, tzinfo=ZoneInfo("Asia/Seoul"))
+        end_at = datetime(2026, 7, 1, 23, 59, tzinfo=ZoneInfo("Asia/Seoul"))
 
         fetch_bid_notices(
             page_no=2,
@@ -1379,7 +1457,27 @@ class BidSyncHelperTests(TestCase):
         self.assertEqual(params["pageNo"], 2)
         self.assertEqual(params["numOfRows"], 999)
         self.assertEqual(params["bidNtceBgnDt"], "202607010000")
-        self.assertEqual(params["bidNtceEndDt"], "202607120000")
+        self.assertEqual(params["bidNtceEndDt"], "202607012359")
+
+    def test_공고_조회_범위를_한국시간_날짜별로_나눈다(self):
+        seoul = ZoneInfo("Asia/Seoul")
+        start = datetime(2026, 12, 24, 7, 15, tzinfo=seoul)
+        end = datetime(2026, 12, 26, 13, 4, tzinfo=seoul)
+        windows = list(notice_day_windows(start, end))
+        self.assertEqual(windows, [
+            (datetime(2026, 12, 26, tzinfo=seoul), end),
+            (datetime(2026, 12, 25, tzinfo=seoul), datetime(2026, 12, 25, 23, 59, tzinfo=seoul)),
+            (start, datetime(2026, 12, 24, 23, 59, tzinfo=seoul)),
+        ])
+
+    @override_settings(G2B_API_KEY="test-key")
+    @patch("bids.services.g2b_api.requests.get")
+    def test_공고_API의_오류_응답을_검색결과로_취급하지_않는다(self, mock_get):
+        mock_get.return_value.json.return_value = {
+            "nkoneps.com.response.ResponseError": {"header": {"resultCode": "07"}},
+        }
+        with self.assertRaisesRegex(ValueError, "공고 목록을 반환하지 않았습니다"):
+            fetch_bid_notices()
 
     @override_settings(G2B_API_KEY="test-key")
     @patch("bids.services.g2b_api.time.sleep")
@@ -1973,7 +2071,17 @@ class BidProposalTests(TestCase):
         self.assertIsNone(self.saved_bid.proposal_trashed_at)
         self.assertGreater(self.saved_bid.proposal_started_at, old_started_at)
 
+    def test_summary_omits_proposal_and_identifies_its_version(self):
+        BidProposal.objects.create(saved_bid=self.saved_bid, output_format="pptx", revision_plan={"pages":[1,2]})
+        self.client.force_login(self.user)
+        url = "/api/bids/PROPOSAL-001/proposal/task/"
+        full = self.client.get(url).json()
+        summary = self.client.get(url + "?summary=1").json()
+        self.assertNotIn("proposal", summary)
+        self.assertEqual(summary["proposal_updated_at"], full["proposal"]["updated_at"])
+
     def test_휴지통에서_영구삭제하면_프로젝트자료만_삭제한다(self):
+        self.saved_bid.proposal_tasks.create(kind="generate",status="failed",error="이전 오류")
         self.saved_bid.proposal_started_at = timezone.now()
         self.saved_bid.proposal_trashed_at = timezone.now()
         self.saved_bid.save(
@@ -2001,6 +2109,7 @@ class BidProposalTests(TestCase):
         self.assertIsNone(self.saved_bid.proposal_trashed_at)
         self.assertFalse(self.saved_bid.chat_messages.exists())
         self.assertFalse(self.saved_bid.reference_documents.exists())
+        self.assertFalse(self.saved_bid.proposal_tasks.exists())
         self.assertTrue(SavedBid.objects.filter(id=self.saved_bid.id).exists())
 
     def test_프로젝트에_유사제안서를_등록하고_삭제한다(self):
@@ -2294,7 +2403,7 @@ class BidProposalTests(TestCase):
         self.assertEqual(len(merged["added_slides"]), 20)
 
     @patch("bids.services.rag.proposal.build_revision_chain")
-    @patch.dict("os.environ", {"AI_MODE": "hybrid", "PROPOSAL_PROVIDER": "openai"})
+    @patch("bids.services.rag.proposal.model_selection", new=lambda *_: ("openai", "mock"))
     def test_100장_제안서는_AI_검토를_10번_순차_실행한다(
         self,
         mock_build_revision_chain,

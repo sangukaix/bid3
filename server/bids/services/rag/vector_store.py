@@ -17,7 +17,7 @@ def normalize_l2_relevance_score(distance):
 
 
 def get_bid_db_path(bid_ntce_no):  # 공고별 Chroma 저장 경로를 안전하게 만드는 함수
-    db_root = (Path(settings.BASE_DIR) / "chroma_db").resolve()
+    db_root = (Path(settings.BID3_DEMO_DATA_ROOT or settings.BASE_DIR) / "chroma_db").resolve()
     db_path = (db_root / bid_ntce_no).resolve()
 
     if db_root not in db_path.parents:

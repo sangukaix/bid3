@@ -1,4 +1,4 @@
-import { API_BASE_URL } from "@/lib/api";
+import { API_BASE_URL, downloadFile } from "@/lib/api";
 
 export type Element = { target: string; text: string; kind: string; name: string; font_size: number; width: number; height: number; x: number; y: number };
 export type Slide = { number: number; title: string; elements: Element[]; width: number; height: number };
@@ -29,11 +29,7 @@ export async function api<T>(path: string, method = "GET", data?: object | FormD
 }
 
 export async function download(path: string, filename: string) {
-  const response = await fetch(base + path, { headers: auth() });
-  if (!response.ok) throw new Error("다운로드에 실패했습니다.");
-  const url = URL.createObjectURL(await response.blob());
-  const a = document.createElement("a"); a.href = url; a.download = filename; a.click();
-  setTimeout(() => URL.revokeObjectURL(url), 3000);
+  await downloadFile(`/api/presentation-studio/${path}`, filename);
 }
 
 export const previewURL = (project: string, revision: number, page: number) => `${base}projects/${project}/revisions/${revision}/pages/${page}/`;

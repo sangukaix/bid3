@@ -4,7 +4,7 @@ import Link from "next/link";
 import {API_BASE_URL} from "@/lib/api";
 type Route={provider:"ollama"|"openai";model:string};
 type Config={mode:"local"|"hybrid";routes:Record<string,Route>};
-type Data={config:Config;roles:Record<string,string>;saved:boolean;note:string};
+type Data={config:Config;roles:Record<string,string>;saved:boolean;note:string;local_ai_locked:boolean};
 export default function MaintenancePanel(){
  const [data,setData]=useState<Data>();const [draft,setDraft]=useState<Config>();
  const [status,setStatus]=useState<{ollama_reachable:boolean;models:string[];openai:string}>();
@@ -31,12 +31,12 @@ export default function MaintenancePanel(){
  {error&&<p role="alert" className="mt-5 rounded bg-red-50 p-4 text-red-700">{error}</p>}
  {data&&draft&&<>
  <div className="mt-6 grid gap-4 md:grid-cols-3">{["OpenAI","Qwen · Ollama","Gemma · Ollama"].map((name,i)=><section key={name} className="rounded-xl border border-slate-200 border-t-4 border-t-emerald-500 bg-white p-5">
- <h2 className="font-bold">{name}</h2><p className="mt-3 text-sm text-slate-600">{i===0?(status?.openai||"잔액·실행 미확인"):(status?(status.ollama_reachable?"Ollama 연결됨":"Ollama 연결 실패"):"연결 미확인")}</p>
+ <h2 className="font-bold">{name}</h2><p className="mt-3 text-sm text-slate-600">{i===0?(data.local_ai_locked?"서버에서 차단됨":status?.openai||"잔액·실행 미확인"):(status?(status.ollama_reachable?"Ollama 연결됨":"Ollama 연결 실패"):"연결 미확인")}</p>
  <p className="mt-2 break-words text-xs text-slate-500">{i===0?"키는 서버에서 관리하며 화면에 노출하지 않습니다.":status?.models.filter(m=>m.toLowerCase().includes(i===1?"qwen":"gemma")).join(" · ")||"연결 확인 후 설치 목록 표시"}</p></section>)}</div>
  <button disabled={busy} onClick={check} className="mt-3 rounded border px-4 py-2 text-sm">연결·설치 모델 확인 (추론 없음)</button>
  <section className="mt-7 rounded-xl border bg-white p-5">
  <div className="flex flex-wrap items-center justify-between gap-4"><div><h2 className="text-lg font-bold">작업별 모델</h2><p className="mt-1 text-sm text-slate-500">자동 폴백 없음 · 저장한 설정과 편집 중인 설정을 비교하세요.</p></div>
- <label className="text-sm">실행 모드 <select disabled={busy} value={draft.mode} onChange={e=>{const mode=e.target.value as Config["mode"];setDraft({...draft,mode,routes:Object.fromEntries(Object.entries(draft.routes).map(([k,r])=>[k,mode==="local"&&r.provider==="openai"?{provider:"ollama",model:k==="VISION"?"gemma4:26b":"qwen3:14b"}:r]))});setMessage("");}} className="ml-2 rounded border p-2">
+ <label className="text-sm">실행 모드 <select disabled={busy||data.local_ai_locked} value={draft.mode} onChange={e=>{const mode=e.target.value as Config["mode"];setDraft({...draft,mode,routes:Object.fromEntries(Object.entries(draft.routes).map(([k,r])=>[k,mode==="local"&&r.provider==="openai"?{provider:"ollama",model:k==="VISION"?"gemma4:26b":"qwen3:14b"}:r]))});setMessage("");}} className="ml-2 rounded border p-2">
  <option value="local">로컬 전용 · OpenAI 차단</option><option value="hybrid">작업별 선택 · OpenAI 허용</option></select></label></div>
  {draft.mode==="hybrid"&&<p className="mt-4 text-sm text-amber-800">OpenAI로 지정한 작업은 자료를 외부 API로 전송하고 별도 API 비용이 발생합니다. 잔액이 없으면 해당 작업이 실패합니다.</p>}
  {!data.saved&&<p className="mt-4 text-sm text-slate-600">아직 관리자 설정을 저장하지 않았습니다. 아래는 로컬 전용 권장값입니다.</p>}

@@ -1,8 +1,9 @@
 from pathlib import Path
+import shutil
 import uuid
 
 from django.conf import settings
-from django.db import models
+from django.db import models, transaction
 from django.db.models.signals import post_delete
 from django.dispatch import receiver
 
@@ -98,13 +99,28 @@ class CompanyDocument(models.Model):
     class Meta:
         ordering = ("-uploaded_at",)
 
-    def delete(self, *args, **kwargs):
-        stored_file = self.file
-        super().delete(*args, **kwargs)
-        stored_file.delete(save=False)  # DB 기록 삭제 후 실제 업로드 파일도 함께 삭제
+    @property
+    def material_directory(self):
+        return Path(settings.MEDIA_ROOT).resolve() / "company_materials" / f"user_{self.user_id}" / f"document_{self.pk}"
 
     def __str__(self):
         return self.original_name
+
+
+@receiver(post_delete, sender=CompanyDocument)
+def delete_company_document_files(sender, instance, using, **kwargs):
+    """DB 삭제가 확정된 자료의 원본과 추출된 페이지·이미지만 정리합니다."""
+    directory = instance.material_directory
+    storage, name = instance.file.storage, instance.file.name
+    if name and Path(name).parent == Path("company_documents") / f"user_{instance.user_id}":
+        transaction.on_commit(lambda: storage.delete(name), using=using, robust=True)
+
+    def clear_materials():
+        # 링크나 정션으로 다른 자료의 디렉터리를 가리키면 삭제하지 않습니다.
+        if directory.is_dir() and directory.resolve() == directory:
+            shutil.rmtree(directory)
+
+    transaction.on_commit(clear_materials, using=using, robust=True)
 
 
 class CompanyWebsitePage(models.Model):

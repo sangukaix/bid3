@@ -1,4 +1,4 @@
-from datetime import datetime, timedelta
+from datetime import datetime
 from zoneinfo import ZoneInfo
 import time
 
@@ -29,7 +29,9 @@ def fetch_bid_notices(
         raise ValueError("num_of_rows는 1부터 999까지 가능합니다.")
 
     end_at = end_at or datetime.now(ZoneInfo("Asia/Seoul"))
-    start_at = start_at or end_at - timedelta(days=10)
+    start_at = start_at or end_at.replace(hour=0, minute=0, second=0, microsecond=0)
+    if start_at > end_at or start_at.date() != end_at.date():
+        raise ValueError("나라장터 표준 공고는 한국시간 기준 같은 날짜 안에서 조회해야 합니다.")
 
     params = {
         "serviceKey" : settings.G2B_API_KEY, # .env에서 읽은 인증키
@@ -53,4 +55,8 @@ def fetch_bid_notices(
 
     response.raise_for_status() #400, 500 같은 http 오류 있으면 에러 발생
 
-    return response.json()
+    data = response.json()
+    result = data.get("response", {})
+    if not isinstance(result.get("body"), dict) or result.get("header", {}).get("resultCode", "00") != "00":
+        raise ValueError("나라장터가 공고 목록을 반환하지 않았습니다. 조회 조건과 연결 상태를 확인해 주세요.")
+    return data

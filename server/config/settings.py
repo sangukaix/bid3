@@ -10,6 +10,7 @@ For the full list of settings and their values, see
 https://docs.djangoproject.com/en/5.2/ref/settings/
 """
 import os
+from django.core.exceptions import ImproperlyConfigured
 from dotenv import load_dotenv
 from pathlib import Path
 
@@ -17,6 +18,13 @@ from pathlib import Path
 BASE_DIR = Path(__file__).resolve().parent.parent
 load_dotenv(BASE_DIR / ".env") #server/.env 파일의 값을 환경변수로 등록
 G2B_API_KEY = os.getenv("G2B_API_KEY")#.evn에서 나라장터 인증키를 가져옴
+BID3_DEMO_DATA_ROOT = (
+    Path(os.environ["BID3_DEMO_DATA_ROOT"]).resolve() if os.getenv("BID3_DEMO_DATA_ROOT") else None
+)
+if BID3_DEMO_DATA_ROOT:
+    if BID3_DEMO_DATA_ROOT.is_relative_to(BASE_DIR):
+        raise ImproperlyConfigured("The colleague demo data directory must be separate from the private server.")
+    MAINTENANCE_ROUTING_PATH = BID3_DEMO_DATA_ROOT / "ai-routing.json"
 
 
 # Quick-start development settings - unsuitable for production
@@ -27,7 +35,6 @@ DEBUG = os.getenv("DJANGO_DEBUG", "true").lower() in {"true", "1", "yes"}
 BID3_PUBLIC_WEB = os.getenv("BID3_PUBLIC_WEB", "0") == "1"
 SECRET_KEY = os.getenv("DJANGO_SECRET_KEY") or "django-insecure-bid3-local-development-only"
 if not DEBUG and not os.getenv("DJANGO_SECRET_KEY"):
-    from django.core.exceptions import ImproperlyConfigured
     raise ImproperlyConfigured("DJANGO_SECRET_KEY is required when DJANGO_DEBUG=false.")
 ALLOWED_HOSTS = [host.strip() for host in os.getenv(
     "DJANGO_ALLOWED_HOSTS", "localhost,127.0.0.1",
@@ -88,7 +95,7 @@ WSGI_APPLICATION = "config.wsgi.application"
 DATABASES = {
     "default": {
         "ENGINE": "django.db.backends.sqlite3",
-        "NAME": BASE_DIR / "db.sqlite3",
+        "NAME": (BID3_DEMO_DATA_ROOT or BASE_DIR) / "db.sqlite3",
         "OPTIONS": {
             "timeout": 30,  # 자동 수집과 AI 결과 저장이 겹치면 잠금이 풀릴 때까지 기다림
         },
@@ -133,7 +140,7 @@ USE_TZ = True
 STATIC_URL = "static/"
 
 MEDIA_URL = "media/"
-MEDIA_ROOT = BASE_DIR / "media"  # 나라장터에서 내려받은 첨부파일 저장 위치
+MEDIA_ROOT = (BID3_DEMO_DATA_ROOT or BASE_DIR) / "media"  # 나라장터에서 내려받은 첨부파일 저장 위치
 PROPOSAL_DEFAULT_TEMPLATE_ID = "public"
 PROPOSAL_TEMPLATES = {  # 웹에서 고를 수 있는 제안서 디자인과 실제 파일을 연결
     "corporate": {
